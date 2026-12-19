@@ -7,7 +7,7 @@ import { ISLANDS } from './data.js';
 export function makeCamera(w, h, f) {
   const hr = f.heading * Math.PI / 180;
   return {
-    w, h, cx: w / 2, horizon: h * (0.40 - f.pitch * 0.10),
+    w, h, cx: w / 2, horizon: h * (0.36 - f.pitch * 0.10),
     focal: h * 1.05, alt: f.alt + 16,
     fx: Math.sin(hr), fz: -Math.cos(hr),   // forward
     rx: Math.cos(hr), rz: Math.sin(hr),    // right
@@ -122,75 +122,83 @@ const KIND = {
   twin:   { lit:'#cfa76a', mid:'#94744e', shade:'#50425a', veg:'#5d7a3a' },
 };
 
+
 function drawIsland(ctx, cam, isl, dist, t) {
-  const seed = hash(isl.id);
-  const N = 16, base = [], shallow = [], sand = [];
-  for (let i = 0; i < N; i += 1) {
-    const a = i / N * Math.PI * 2;
-    const rr = isl.r * (0.82 + seeded(seed + i) * 0.34);
-    const x = isl.x + Math.cos(a) * rr, z = isl.z + Math.sin(a) * rr;
-    base.push([x, z, a]);
-    const ps = project(cam, isl.x + Math.cos(a) * rr * 1.32, 0, isl.z + Math.sin(a) * rr * 1.32);
-    const pd = project(cam, isl.x + Math.cos(a) * rr * 1.08, 0, isl.z + Math.sin(a) * rr * 1.08);
-    if (ps) shallow.push(ps);
-    if (pd) sand.push(pd);
+  const seed = hash(isl.id), cols = KIND[isl.kind];
+  const haze = Math.min(0.6, Math.max(0, (dist - 1600) / 4800));
+  ctx.save(); ctx.globalAlpha = 1 - haze * 0.65;
+  // shallows + sand as irregular rings (not circles): radius modulated by angle harmonics
+  for (const [mul, col] of [[1.45,'rgba(110,224,205,0.50)'],[1.22,'rgba(150,232,214,0.55)'],[1.06,'#ecd49e']]) {
+    const pts=[];
+    for(let i=0;i<28;i++){const a=i/28*Math.PI*2;
+      const rr=isl.r*mul*(0.86+0.16*Math.sin(a*3+seed)+0.10*Math.sin(a*5+seed*2));
+      const q=project(cam,isl.x+Math.cos(a)*rr,0,isl.z+Math.sin(a)*rr*0.92); if(q)pts.push(q);}
+    poly(ctx,pts,col);
   }
-  const haze = Math.min(0.55, Math.max(0, (dist - 1800) / 5200));
-  ctx.save(); ctx.globalAlpha = 1 - haze * 0.7;
-  poly(ctx, shallow, 'rgba(110,224,205,0.55)');           // turquoise shallows
-  poly(ctx, sand, '#e9d29b');                              // warm sand rim
-  const peaks = isl.kind === 'twin'
-    ? [[isl.x - isl.r * 0.32, isl.h, isl.z], [isl.x + isl.r * 0.34, isl.h * 0.86, isl.z - isl.r * 0.1]]
-    : [[isl.x + isl.r * 0.08, isl.h, isl.z - isl.r * 0.05]];
-  const cols = KIND[isl.kind];
-  for (const [px, ph, pz] of peaks) {
-    const peak = project(cam, px, ph, pz);
-    if (!peak) continue;
-    for (let i = 0; i < N; i += 1) {
-      const [x1, z1, a1] = base[i], [x2, z2] = base[(i + 1) % N];
-      const p1 = project(cam, x1, 0, z1), p2 = project(cam, x2, 0, z2);
-      if (!p1 || !p2) continue;
-      const sunFace = Math.cos(a1 + 2.2); // key light from upper left
-      const col = sunFace > 0.35 ? cols.lit : (sunFace > -0.3 ? cols.mid : cols.shade);
-      poly(ctx, [p1, p2, peak], col);
-      // strata band halfway up the facet
-      const m1 = { x:(p1.x + peak.x) / 2, y:(p1.y + peak.y) / 2 };
-      const m2 = { x:(p2.x + peak.x) / 2, y:(p2.y + peak.y) / 2 };
-      ctx.strokeStyle = 'rgba(60,44,40,0.28)'; ctx.lineWidth = Math.max(1, 3 * peak.s);
-      ctx.beginPath(); ctx.moveTo(m1.x, m1.y); ctx.lineTo(m2.x, m2.y); ctx.stroke();
-      // vegetation clusters on lower lit facets, never uniform scatter
-      if (sunFace > -0.2 && seeded(seed + i * 3) > 0.45 && dist < 2600) {
-        ctx.fillStyle = cols.veg;
-        for (let k = 0; k < 3; k += 1) {
-          const fx = 0.25 + seeded(seed + i * 7 + k) * 0.5;
-          const tx = p1.x + (peak.x - p1.x) * fx * 0.55, ty = p1.y + (peak.y - p1.y) * fx * 0.55;
-          const ts = Math.max(2, 26 * peak.s);
-          ctx.beginPath(); ctx.moveTo(tx, ty - ts); ctx.lineTo(tx - ts * 0.45, ty);
-          ctx.lineTo(tx + ts * 0.45, ty); ctx.closePath(); ctx.fill();
-        }
+  // ridge profile: several summits along a spine, never one peak -> no pyramid
+  const spineAng = (seed % 628) / 100;
+  const sx = Math.cos(spineAng), sz = Math.sin(spineAng);
+  const summits = isl.kind==='atoll' ? 3 : 5;
+  const ridge=[];
+  for(let i=0;i<summits;i++){
+    const fr=summits===1?0:(i/(summits-1)-0.5);
+    const prof = isl.kind==='atoll' ? 0.22+0.18*Math.sin(i*2.1+seed)
+      : Math.max(0.35, 1-Math.abs(fr)*1.15) * (0.78+seeded(seed+i*7)*0.38);
+    ridge.push([isl.x+sx*fr*isl.r*1.15, isl.h*prof, isl.z+sz*fr*isl.r*1.15]);
+  }
+  // base footprint points front/back of spine
+  const N=22, base=[];
+  for(let i=0;i<N;i++){const a=i/N*Math.PI*2;
+    const rr=isl.r*(0.80+0.22*Math.sin(a*3+seed)+0.12*Math.sin(a*7+seed));
+    base.push([isl.x+Math.cos(a)*rr, isl.z+Math.sin(a)*rr*0.9, a]);}
+  // facets: each base segment to nearest ridge summit, banded strata by height
+  const bands=[[0,0.30,cols.shade],[0.30,0.55,cols.mid],[0.55,0.80,cols.lit],[0.80,1.01,cols.veg]];
+  for(let i=0;i<N;i++){
+    const [x1,z1,a1]=base[i],[x2,z2]=base[(i+1)%N];
+    // nearest summit by angle along spine
+    let best=ridge[0],bd=1e18;
+    for(const r of ridge){const d=(r[0]-x1)**2+(r[2]-z1)**2; if(d<bd){bd=d;best=r;}}
+    const sun=Math.cos(a1+2.2);
+    for(const [f0,f1] of bands){
+      const q1=project(cam,x1+(best[0]-x1)*f0,best[1]*f0,z1+(best[2]-z1)*f0);
+      const q2=project(cam,x2+(best[0]-x2)*f0,best[1]*f0,z2+(best[2]-z2)*f0);
+      const q3=project(cam,x2+(best[0]-x2)*f1,best[1]*f1,z2+(best[2]-z2)*f1);
+      const q4=project(cam,x1+(best[0]-x1)*f1,best[1]*f1,z1+(best[2]-z1)*f1);
+      if(!q1||!q2||!q3||!q4) continue;
+      let col = f1>0.8? cols.veg : (sun>0.35?cols.lit:(sun>-0.3?cols.mid:cols.shade));
+      if(f0===0.30) col = sun>0? cols.mid: cols.shade; // strata shadow band
+      poly(ctx,[q1,q2,q3,q4],col);
+    }
+    // cliff strata lines
+    if(dist<2800 && seeded(seed+i)>0.35){
+      ctx.strokeStyle='rgba(52,38,34,0.35)'; ctx.lineWidth=1.6;
+      for(const fr of [0.32,0.56]){
+        const q1=project(cam,x1+(best[0]-x1)*fr,best[1]*fr,z1+(best[2]-z1)*fr);
+        const q2=project(cam,x2+(best[0]-x2)*fr,best[1]*fr,z2+(best[2]-z2)*fr);
+        if(q1&&q2){ctx.beginPath();ctx.moveTo(q1.x,q1.y);ctx.lineTo(q2.x,q2.y);ctx.stroke();}
       }
     }
-    // tiered mid-slope ring for a stepped, miniature read
-    const midPts = [];
-    for (let i = 0; i < N; i += 1) {
-      const [x1, z1] = base[i];
-      const mp = project(cam, px + (x1 - px) * 0.52, ph * 0.48, pz + (z1 - pz) * 0.52);
-      if (mp) midPts.push(mp);
-    }
-    ctx.globalAlpha = 0.22; poly(ctx, midPts, cols.lit); ctx.globalAlpha = 1 - haze * 0.7;
-    if (isl.kind === 'volcano') { // crater glow + smoke plume
-      ctx.fillStyle = '#ff8a3d';
-      ctx.beginPath(); ctx.ellipse(peak.x, peak.y, Math.max(3, 34 * peak.s), Math.max(1.5, 10 * peak.s), 0, 0, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(240,238,235,0.55)';
-      for (let k = 0; k < 4; k += 1) {
-        ctx.beginPath();
-        ctx.ellipse(peak.x + k * 22 * peak.s + Math.sin(t * 0.4 + k) * 4,
-          peak.y - (26 + k * 30) * peak.s, (20 + k * 13) * peak.s, (12 + k * 7) * peak.s, 0, 0, 7);
-        ctx.fill();
-      }
+    // clustered trees on lower lit slopes
+    if(sun>-0.1 && dist<2400 && seeded(seed+i*3)>0.5){
+      ctx.fillStyle=cols.veg;
+      for(let k=0;k<4;k++){const fr=0.18+seeded(seed+i*11+k)*0.4;
+        const q=project(cam,x1+(best[0]-x1)*fr,best[1]*fr,z1+(best[2]-z1)*fr);
+        if(!q)continue; const ts=Math.max(2,30*q.s);
+        ctx.beginPath();ctx.moveTo(q.x,q.y-ts);ctx.lineTo(q.x-ts*0.5,q.y);ctx.lineTo(q.x+ts*0.5,q.y);ctx.closePath();ctx.fill();}
     }
   }
-  if (isl.id === 'gullspire' || isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t);
+  // ridge crest highlight
+  ctx.strokeStyle='rgba(255,240,200,0.55)'; ctx.lineWidth=2; ctx.beginPath(); let st=false;
+  for(const r of ridge){const q=project(cam,r[0],r[1],r[2]); if(!q){st=false;continue;}
+    if(!st){ctx.moveTo(q.x,q.y);st=true;}else ctx.lineTo(q.x,q.y);}
+  ctx.stroke();
+  if(isl.kind==='volcano'){
+    const top=ridge[Math.floor(ridge.length/2)], q=project(cam,top[0],top[1],top[2]);
+    if(q){ctx.fillStyle='#ff8a3d';ctx.beginPath();ctx.ellipse(q.x,q.y,Math.max(3,30*q.s),Math.max(1.5,9*q.s),0,0,7);ctx.fill();
+      ctx.fillStyle='rgba(240,238,235,0.5)';
+      for(let k=0;k<4;k++){ctx.beginPath();ctx.ellipse(q.x+k*20*q.s+Math.sin(t*0.4+k)*4,q.y-(24+k*28)*q.s,(18+k*12)*q.s,(11+k*6)*q.s,0,0,7);ctx.fill();}}
+  }
+  if(isl.id==='gullspire'||isl.id==='lanternreef') drawLighthouse(ctx,cam,isl,t);
   ctx.restore();
 }
 
@@ -277,13 +285,13 @@ const RING_COLORS = { speed:'#ffb03a', thermal:'#ffd76e', approach:'#7fe0c3' };
 function drawRings(ctx, cam, state, t) {
   const rings = state.rings
     .map(r => ({ r, p: project(cam, r.x, r.alt, r.z) }))
-    .filter(o => o.p && o.p.depth > 60 && !o.r.passed && o.p.depth < (o.r.mandatory ? 1700 : 720))
-    .sort((a, b) => b.p.depth - a.p.depth);
+    .filter(o => o.p && o.p.depth > 60 && !o.r.passed && o.p.depth < (o.r.mandatory ? 1250 : 520))
+    .sort((a,b)=>((b.r===state.nextRing)-(a.r===state.nextRing))||a.p.depth-b.p.depth).slice(0,4).sort((a,b)=>b.p.depth-a.p.depth);
   for (const { r, p } of rings) {
     const active = state.nextRing === r;
-    const rad = Math.min(150, Math.max(3, r.radius * p.s));
+    const rad = Math.min(96, Math.max(3, r.radius * p.s));
     if (r.passed) { ctx.globalAlpha = 0.25; }
-    else if (!active && !r.mandatory) { ctx.globalAlpha = 0.55; }
+    else if (!active && !r.mandatory) { ctx.globalAlpha = 0.32; }
     else ctx.globalAlpha = 1;
     if (active) { // light pillar so the one target reads at a glance
       const grad = ctx.createLinearGradient(0, p.y - rad * 4.4, 0, p.y + rad);
@@ -345,8 +353,8 @@ function drawRain(ctx, cam, t) {
 
 // ---- The ornithopter, rear chase view: a built machine, not a bird. ----
 export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
-  const scale = opts.scale || Math.min(w, h) / 620;
-  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.70;
+  const scale = opts.scale || Math.min(w, h) / 540;
+  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.72;
   const bank = opts.bank ?? f.bank;
   const buffet = f.buffet * Math.sin(t * 47) * 3;
   ctx.save();
