@@ -101,57 +101,79 @@ function drawFarRanges(ctx, cam, leg) {
   }
 }
 
-// Faceted painterly cloud — same illustration language as the islands:
-// straight-edged value facets in three light classes (warm sun / half /
-// cool shadow), jagged silhouette, no smooth cartoon ellipses (Denny:
-// elements that don't match the illustration read as pasted stickers).
+// Painterly cloud — same illustration language as the islands (warm sun
+// upper-left, three light classes, island palette) but built from a few
+// LARGE soft value masses, not a mosaic of small angular plates: small
+// hard facets read as rock (Denny 19 Dec 21:01). Rounded-but-faceted
+// silhouette, warm crown, cool base, wispy broken edges, no hard rim.
 function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
-  const outline = [[-1.18,0.28],[-1.14,0.06],[-1.00,-0.14],[-0.88,-0.34],[-0.66,-0.46],
-    [-0.56,-0.70],[-0.34,-0.90],[-0.10,-1.04],[0.16,-1.08],[0.36,-0.96],[0.52,-0.78],
-    [0.74,-0.62],[0.92,-0.40],[1.06,-0.14],[1.14,0.12],[1.08,0.28],[0.80,0.36],
-    [0.46,0.28],[0.12,0.40],[-0.24,0.30],[-0.58,0.40],[-0.90,0.34]];
-  const pts = outline.map(([x,y],i)=>[cx+(x+(seeded(seed+i*3)-0.5)*0.07)*cs,
-                                     cy+(y*flat+(seeded(seed+i*7)-0.5)*0.06)*cs]);
-  ctx.save();
-  ctx.beginPath(); pts.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-  ctx.closePath(); ctx.clip();
-  // base mid tone
-  ctx.fillStyle=`rgba(238,214,188,${alpha})`; ctx.fillRect(cx-cs*1.3,cy-cs*1.3,cs*2.6,cs*1.9);
-  // facet mosaic: angular plates, colour by position vs sun (upper left)
-  const SUNL=['rgba(255,244,214,','rgba(250,224,182,','rgba(240,205,165,'];
-  const MID=['rgba(238,214,188,','rgba(228,198,172,','rgba(216,186,166,'];
-  const SHD=['rgba(196,174,168,','rgba(182,160,162,','rgba(164,146,156,'];
-  for(let i=0;i<96;i++){
-    const fx=cx+(seeded(seed*3+i*11)-0.5)*2.3*cs;
-    const fy=cy+(seeded(seed*5+i*13)-0.62)*1.55*cs*flat;
-    const r=cs*(0.12+seeded(seed+i*17)*0.24);
-    const lit=(cx-fx)/cs*0.55+(cy-fy)/cs*0.85; // sun upper-left
-    const pal=lit>0.30?SUNL:lit>-0.28?MID:SHD;
-    ctx.fillStyle=pal[i%3]+alpha+')';
-    ctx.beginPath();
-    const n=4+(i%3);
-    for(let k=0;k<n;k++){
-      const a=k/n*Math.PI*2+seeded(seed+i+k)*0.9;
-      const rr=r*(0.65+seeded(seed*7+i*3+k)*0.6);
-      const px=fx+Math.cos(a)*rr, py=fy+Math.sin(a)*rr*0.72*flat;
-      k?ctx.lineTo(px,py):ctx.moveTo(px,py);
+  // one soft mass: 9-point blob, corners smoothed, radius jitter keeps a
+  // faint facet break so it still belongs to the faceted world
+  const blob = (bx, by, rx, ry, so, fill) => {
+    const n = 9, pts = [];
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2;
+      const rr = 0.80 + seeded(seed + so + k * 3) * 0.36;
+      pts.push([cx + (bx + Math.cos(a) * rx * rr) * cs,
+                cy + (by + Math.sin(a) * ry * rr) * flat * cs]);
     }
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const p = pts[k], q = pts[(k + 1) % n];
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      if (k === 0) ctx.moveTo(mx, my);
+      else { const r = pts[k]; ctx.quadraticCurveTo(r[0], r[1], mx, my); }
+    }
+    const p0 = pts[0], pn = pts[n - 1];
+    ctx.quadraticCurveTo(p0[0], p0[1], (p0[0] + pn[0]) / 2, (p0[1] + pn[1]) / 2);
+    ctx.closePath(); ctx.fill();
+  };
+  const jit = (i) => (seeded(seed + i * 7) - 0.5) * 0.06;
+  // wispy detached edges first, fading into the sky
+  const wisps = [[-1.28,0.10,0.30,0.09],[1.30,-0.06,0.28,0.08],[-1.08,-0.42,0.24,0.08],
+                 [1.12,-0.48,0.22,0.07],[-0.55,0.52,0.30,0.08],[0.45,0.54,0.26,0.07]];
+  wisps.forEach(([x,y,rx,ry],i)=>
+    blob(x+jit(i), y, rx, ry, 300+i*17, `rgba(246,226,200,${alpha*0.30})`));
+  // cool base masses (underside), light mauve-grey — never dark rock grey
+  const base = [[-0.62,0.20,0.56,0.30],[0.00,0.27,0.64,0.32],[0.62,0.18,0.53,0.28]];
+  base.forEach(([x,y,rx,ry],i)=>
+    blob(x+jit(10+i), y, rx, ry, 100+i*23, `rgba(197,172,175,${alpha*0.92})`));
+  // mid masses, warm cream, low contrast between neighbours
+  const mid = [[-0.74,-0.04,0.52,0.36],[-0.26,-0.12,0.60,0.43],
+               [0.30,-0.10,0.57,0.41],[0.79,-0.05,0.46,0.34]];
+  mid.forEach(([x,y,rx,ry],i)=>
+    blob(x+jit(20+i), y, rx, ry, 140+i*23,
+         `rgba(${i%2?'240,215,191':'246,225,199'},${alpha})`));
+  // upper masses
+  const upper = [[-0.48,-0.40,0.49,0.38],[0.02,-0.50,0.55,0.44],[0.53,-0.38,0.44,0.35]];
+  upper.forEach(([x,y,rx,ry],i)=>
+    blob(x+jit(30+i), y, rx, ry, 200+i*23, `rgba(252,234,203,${alpha})`));
+  // warm crown, sun upper-left
+  const crown = [[-0.24,-0.74,0.43,0.36],[0.27,-0.68,0.38,0.32]];
+  crown.forEach(([x,y,rx,ry],i)=>
+    blob(x+jit(40+i), y, rx, ry, 250+i*23, `rgba(255,247,224,${alpha})`));
+  // a few LARGE translucent facet planes over the masses — painterly
+  // language of the islands without the small-plate mosaic
+  const planes = [
+    [[-0.95,-0.55],[-0.15,-0.95],[0.25,-0.45],[-0.45,-0.15]], 'rgba(255,240,205,',
+    [[0.15,-0.90],[0.95,-0.55],[1.05,0.05],[0.35,-0.20]], 'rgba(238,208,182,',
+    [[-1.05,0.05],[-0.35,-0.25],[0.05,0.30],[-0.70,0.42]], 'rgba(226,196,180,',
+    [[0.30,-0.25],[1.05,0.02],[0.75,0.40],[0.10,0.32]], 'rgba(200,176,178,',
+  ];
+  for (let i = 0; i < planes.length; i += 2) {
+    ctx.fillStyle = planes[i + 1] + (alpha * 0.27) + ')';
+    ctx.beginPath();
+    planes[i].forEach(([x,y],k)=>{
+      const px = cx + x * cs, py = cy + y * flat * cs;
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    });
     ctx.closePath(); ctx.fill();
   }
-  // cool shadow underside band, broken lower edge
-  ctx.fillStyle=`rgba(172,150,154,${alpha*0.62})`;
-  ctx.beginPath();
-  ctx.moveTo(cx-cs*1.2,cy+cs*0.16*flat);
-  for(let i=0;i<=6;i++) ctx.lineTo(cx+(-1.2+i*0.4)*cs, cy+(0.10+seeded(seed+i*19)*0.16)*cs*flat);
-  ctx.lineTo(cx+cs*1.2,cy+cs*0.55*flat); ctx.lineTo(cx-cs*1.2,cy+cs*0.55*flat);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
-  // warm sunlit rim facets along upper-left silhouette (straight segments)
-  ctx.strokeStyle=`rgba(255,220,160,${alpha*0.8})`;
-  ctx.lineWidth=Math.max(1.2,cs*0.035); ctx.lineJoin='miter';
-  ctx.beginPath();
-  pts.slice(1,8).forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-  ctx.stroke();
+  // soft warm highlight caps on crown/upper masses, offset toward sun
+  [...crown, ...upper].forEach(([x,y,rx,ry],i)=>
+    blob(x-0.10, y-0.12, rx*0.55, ry*0.50, 400+i*19,
+         `rgba(255,250,232,${alpha*0.75})`));
 }
 
 function drawClouds(ctx, cam, t) {
