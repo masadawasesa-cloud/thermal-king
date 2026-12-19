@@ -101,72 +101,51 @@ function drawFarRanges(ctx, cam, leg) {
   }
 }
 
-// Painterly cloud — same illustration language as the islands (warm sun
-// upper-left, three light classes, island palette) but built from a few
-// LARGE soft value masses, not a mosaic of small angular plates: small
-// hard facets read as rock (Denny 19 Dec 21:01). Rounded-but-faceted
-// silhouette, warm crown, cool base, wispy broken edges, no hard rim.
+// Painterly cloud — SAME illustration language as the islands, no
+// deviation (Denny 19 Dec 21:14 "Jangan melenceng"): flat value fills
+// only (no radial gradients, no highlight blobs), three light classes,
+// island palette, sun upper-left. Form is overlapping rounded lobes at
+// island facet scale; where lobes overlap, the flat colour change makes
+// the facet break — exactly how island planes meet. Asymmetric,
+// wind-sheared, scalloped underside; never neat symmetric cauliflower
+// tiers (cartoon sticker) and never pointed angular slabs (iceberg).
 function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
-  // one soft mass: 9-point blob, corners smoothed, radius jitter keeps a
-  // faint facet break so it still belongs to the faceted world
-  const blob = (bx, by, rx, ry, so, fill) => {
-    const n = 14, pts = [];
-    for (let k = 0; k < n; k++) {
-      const a = k / n * Math.PI * 2;
-      const rr = 0.92 + seeded(seed + so + k * 3) * 0.16; // halus lagi (Denny 21:06)
-      pts.push([cx + (bx + Math.cos(a) * rx * rr) * cs,
-                cy + (by + Math.sin(a) * ry * rr) * flat * cs]);
+  const J = (i, a=0.10) => (seeded(seed + i * 7) - 0.5) * a;
+  // one lobe: 11-point near-ellipse, straight segments, flat fill
+  const lobe = (x, y, rx, ry, so, fill) => {
+    ctx.fillStyle = fill; ctx.beginPath();
+    for (let k = 0; k < 11; k += 1) {
+      const a = k / 11 * Math.PI * 2;
+      const rr = 0.94 + seeded(seed + so + k * 3) * 0.12;
+      const px = cx + (x + Math.cos(a) * rx * rr) * cs;
+      const py = cy + (y + Math.sin(a) * ry * rr) * flat * cs;
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
     }
-    const m = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(fill);
-    if (m) {
-      const gx = cx + (bx - rx * 0.35) * cs, gy = cy + (by - ry * 0.45) * flat * cs;
-      const gr = Math.max(rx, ry) * cs * 1.55;
-      const g = ctx.createRadialGradient(gx, gy, gr * 0.08, gx, gy, gr);
-      const L = c => Math.min(255, +c + 22), a = +m[4];
-      g.addColorStop(0, `rgba(${L(m[1])},${L(m[2])},${L(m[3])},${a})`);
-      g.addColorStop(0.62, fill);
-      g.addColorStop(1, `rgba(${m[1]},${m[2]},${m[3]},${a * 0.55})`);
-      ctx.fillStyle = g;
-    } else ctx.fillStyle = fill;
-    ctx.beginPath();
-    for (let k = 0; k < n; k++) {
-      const p = pts[k], q = pts[(k + 1) % n];
-      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-      if (k === 0) ctx.moveTo(mx, my);
-      else { const r = pts[k]; ctx.quadraticCurveTo(r[0], r[1], mx, my); }
-    }
-    const p0 = pts[0], pn = pts[n - 1];
-    ctx.quadraticCurveTo(p0[0], p0[1], (p0[0] + pn[0]) / 2, (p0[1] + pn[1]) / 2);
     ctx.closePath(); ctx.fill();
   };
-  const jit = (i) => (seeded(seed + i * 7) - 0.5) * 0.06;
-  // wispy detached edges first, fading into the sky
-  const wisps = [[-1.28,0.10,0.30,0.09],[1.30,-0.06,0.28,0.08],[-1.08,-0.42,0.24,0.08],
-                 [1.12,-0.48,0.22,0.07],[-0.55,0.52,0.30,0.08],[0.45,0.54,0.26,0.07]];
-  wisps.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(i), y, rx, ry, 300+i*17, `rgba(246,226,200,${alpha*0.16})`));
-  // cool base masses (underside), light mauve-grey — never dark rock grey
-  const base = [[-0.62,0.20,0.56,0.30],[0.00,0.27,0.64,0.32],[0.62,0.18,0.53,0.28]];
-  base.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(10+i), y, rx, ry, 100+i*23, `rgba(210,188,190,${alpha*0.72})`));
-  // mid masses, warm cream, low contrast between neighbours
-  const mid = [[-0.74,-0.04,0.52,0.36],[-0.26,-0.12,0.60,0.43],
-               [0.30,-0.10,0.57,0.41],[0.79,-0.05,0.46,0.34]];
-  mid.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(20+i), y, rx, ry, 140+i*23,
-         `rgba(${i%2?'240,215,191':'246,225,199'},${alpha})`));
-  // upper masses
-  const upper = [[-0.48,-0.40,0.49,0.38],[0.02,-0.50,0.55,0.44],[0.53,-0.38,0.44,0.35]];
-  upper.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(30+i), y, rx, ry, 200+i*23, `rgba(252,234,203,${alpha})`));
-  // warm crown, sun upper-left
-  const crown = [[-0.24,-0.74,0.43,0.36],[0.27,-0.68,0.38,0.32]];
-  crown.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(40+i), y, rx, ry, 250+i*23, `rgba(255,247,224,${alpha})`));
-  // soft warm highlight caps on crown/upper masses, offset toward sun
-  [...crown, ...upper].forEach(([x,y,rx,ry],i)=>
-    blob(x-0.10, y-0.12, rx*0.55, ry*0.50, 400+i*19,
-         `rgba(255,250,232,${alpha*0.55})`));
+  // shadow underside lobes — light mauve like the ash cap, scalloped
+  [[-0.66,0.30,0.46,0.24],[0.02,0.36,0.52,0.26],[0.66,0.28,0.42,0.22]]
+    .forEach(([x,y,rx,ry],i)=>
+      lobe(x+J(i), y+J(20+i,0.05), rx, ry, 100+i*23, `rgba(216,196,192,${alpha*0.75})`));
+  // mid lobes, warm sand-cream, uneven heights (no neat tier line)
+  [[-0.80,0.08,0.48,0.34],[-0.30,-0.04,0.58,0.42],[0.34,0.02,0.54,0.38],
+   [0.84,0.10,0.40,0.30]].forEach(([x,y,rx,ry],i)=>
+      lobe(x+J(40+i), y+J(60+i,0.06), rx, ry, 160+i*23,
+           `rgba(${i%2?'242,218,190':'246,226,198'},${alpha})`));
+  // upper lobes, sheared +x, one dominant off-centre mass
+  [[-0.44,-0.34,0.46,0.36],[0.14,-0.44,0.54,0.42],[0.64,-0.26,0.38,0.30]]
+    .forEach(([x,y,rx,ry],i)=>
+      lobe(x+J(80+i), y+J(100+i,0.06), rx, ry, 240+i*23, `rgba(250,232,200,${alpha})`));
+  // crown lobe, sunlit warm, rounded — never a peak
+  lobe(-0.06+J(120,0.06), -0.72+J(140,0.04), 0.44, 0.34, 320,
+       `rgba(255,243,216,${alpha})`);
+  lobe(0.42+J(160,0.06), -0.58+J(180,0.04), 0.34, 0.27, 360,
+       `rgba(252,236,204,${alpha})`);
+  // cool shadow plane on right flank, flat, like island shadow faces
+  lobe(0.78+J(200,0.05), 0.02, 0.34, 0.30, 400, `rgba(228,206,198,${alpha*0.60})`);
+  // sheared wispy tails, thin flat lobes fading into sky
+  lobe(-1.22, 0.20, 0.30, 0.10, 440, `rgba(246,226,200,${alpha*0.38})`);
+  lobe(1.24, -0.06, 0.28, 0.09, 480, `rgba(246,226,200,${alpha*0.32})`);
 }
 
 function drawClouds(ctx, cam, t) {
@@ -544,10 +523,9 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
       // lava flow: smooth molten ribbon (Denny 21:06 "halus lagi. Larva
       // woy") — round-capped strokes layered crust -> molten -> hot core,
       // widening downhill, soft glow; no angular plates.
-      const ribbon = (mul, col, glow) => {
+      const ribbon = (mul, col) => {
         ctx.save();
         ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        if (glow) { ctx.shadowColor = 'rgba(255,120,30,0.85)'; ctx.shadowBlur = 9 * qc.s * 2.2; }
         for (let k = 0; k < flowPts.length - 1; k += 1) {
           const a = flowPts[k], b = flowPts[k + 1];
           ctx.lineWidth = Math.max(0.8, (2.0 + k * 0.62) * qc.s * 2.2) * mul;
@@ -558,10 +536,13 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
         }
         ctx.restore();
       };
-      ribbon(1.55, 'rgba(46,34,30,0.90)', false);   // dark crust banks
-      ribbon(1.0, 'rgba(199,78,28,0.96)', true);    // molten body
-      ribbon(0.55, 'rgba(232,93,30,0.97)', true);   // brighter channel
-      ribbon(0.24, 'rgba(255,201,77,0.97)', false); // hottest centre line
+      // flat strata colours sampled from the volcano mesh itself —
+      // basalt crust, red-brown strata body, ochre channel; no neon
+      // glow, no yellow centre line (Denny 21:14: do not deviate)
+      ribbon(1.60, 'rgba(58,44,38,0.92)');    // dark basalt crust banks
+      ribbon(1.0, 'rgba(172,74,36,0.96)');    // red-brown strata body
+      ribbon(0.52, 'rgba(204,102,42,0.96)');  // ochre channel
+      ribbon(0.20, 'rgba(226,140,62,0.95)');  // warm centre, still strata
       // crater rim + lava pool: smooth (Denny 21:06) — rounded rim ring
       // following terrain, radial-gradient molten pool, soft heat glow.
       const rimPts = [];
@@ -585,13 +566,7 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
         ctx.quadraticCurveTo(a0.x, a0.y + dy, (a0.x + an.x) / 2, (a0.y + an.y) / 2 + dy);
         ctx.closePath();
       };
-      // soft heat glow, elliptical radial gradient
-      ctx.save(); ctx.translate(qc.x, qc.y); ctx.scale(1, 0.42);
-      const hg = ctx.createRadialGradient(0, 0, poolR * 0.2, 0, 0, poolR * 2.6);
-      hg.addColorStop(0, `rgba(255,150,50,${0.34 * pulse * (1 - haze)})`);
-      hg.addColorStop(1, 'rgba(255,120,30,0)');
-      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, poolR * 2.6, 0, 7); ctx.fill();
-      ctx.restore();
+      // no radial heat glow — flat illustration, glow reads pasted
       // rim: smooth basalt ring, sunlit upper-left arc over shadow ring
       const lift = Math.max(1.0, 3.6 * qc.s * 2.2);
       ctx.lineJoin = 'round';
@@ -605,42 +580,62 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
         ctx.strokeStyle = 'rgba(186,146,108,0.80)'; ctx.lineWidth = lift * 0.34;
         ctx.lineCap = 'round'; ctx.stroke();
       }
-      // lava pool: smooth blob, molten radial gradient, rounded crust rafts
-      ctx.save(); ctx.translate(qc.x, qc.y); ctx.scale(1, 0.36);
-      const pg = ctx.createRadialGradient(-poolR * 0.18, -poolR * 0.22, poolR * 0.08,
-                                          0, 0, poolR * 1.02);
-      pg.addColorStop(0, '#ffe08a'); pg.addColorStop(0.34 * pulse + 0.10, '#ffc94d');
-      pg.addColorStop(0.62, '#e85d1e'); pg.addColorStop(0.86, '#c74e1c');
-      pg.addColorStop(1, '#7a3418');
-      ctx.fillStyle = pg; ctx.shadowColor = 'rgba(255,130,40,0.9)';
-      ctx.shadowBlur = 12 * qc.s * 2.2;
-      ctx.beginPath();
-      for (let k = 0; k < 16; k += 1) {
-        const aa = k / 16 * Math.PI * 2;
-        const rr = poolR * (0.94 + seeded(seed + k * 11) * 0.10);
-        const px = Math.cos(aa) * rr, py = Math.sin(aa) * rr;
-        const bb = (k + 1) / 16 * Math.PI * 2;
-        const r2 = poolR * (0.94 + seeded(seed + ((k + 1) % 16) * 11) * 0.10);
-        const mx = (px + Math.cos(bb) * r2) / 2, my = (py + Math.sin(bb) * r2) / 2;
-        if (k === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(px, py, mx, my);
-      }
-      ctx.closePath(); ctx.fill(); ctx.restore();
-      for (let k = 0; k < 5; k += 1) { // rounded dark crust rafts
+      // lava pool: flat irregular plates in strata colours, angular
+      // crust rafts — same hand as the island mesh, no radial gradient
+      const poolPlate = (scale, col, dy=0) => {
+        ctx.fillStyle = col; ctx.beginPath();
+        for (let k = 0; k < 11; k += 1) {
+          const aa = k / 11 * Math.PI * 2;
+          const rr = poolR * scale * (0.88 + seeded(seed + k * 11) * 0.20);
+          const px = qc.x + Math.cos(aa) * rr;
+          const py = qc.y + dy + Math.sin(aa) * rr * 0.36;
+          k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.closePath(); ctx.fill();
+      };
+      poolPlate(1.04, 'rgba(96,48,28,0.96)');            // dark cooled edge
+      poolPlate(0.88, 'rgba(186,80,34,0.97)');           // strata orange body
+      poolPlate(0.58, 'rgba(214,118,46,0.97)', -poolR*0.03); // ochre heart
+      for (let k = 0; k < 5; k += 1) { // angular dark crust rafts
         const px = qc.x + (seeded(seed + k * 13) - 0.5) * poolR * 1.05;
         const py = qc.y + (seeded(seed + k * 17) - 0.5) * poolR * 0.30;
         const r = poolR * (0.13 + seeded(seed + k * 19) * 0.13);
-        ctx.fillStyle = k % 2 ? 'rgba(70,51,44,0.92)' : 'rgba(51,38,31,0.92)';
-        ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.36, seeded(seed + k) - 0.5, 0, 7); ctx.fill();
+        ctx.fillStyle = k % 2 ? 'rgba(70,51,44,0.94)' : 'rgba(51,38,31,0.94)';
+        ctx.beginPath();
+        for (let m = 0; m < 5; m += 1) {
+          const aa = m / 5 * Math.PI * 2 + seeded(seed + k * 3 + m) * 0.7;
+          const vx = px + Math.cos(aa) * r, vy = py + Math.sin(aa) * r * 0.36;
+          m ? ctx.lineTo(vx, vy) : ctx.moveTo(vx, vy);
+        }
+        ctx.closePath(); ctx.fill();
       }
-      // smoke plume: faceted ash plates rising and drifting downwind
-      for (let k = 13; k >= 0; k -= 1) {
-        const ph = (t * 0.07 + k / 14) % 1;
-        const px = qc.x + ph * ph * 150 * qc.s * 2.2 + Math.sin(t * 0.5 + k * 1.7) * 5 * qc.s;
-        const py = qc.y - (14 + ph * 210) * qc.s * 2.2;
-        const pr = (13 + ph * 52) * qc.s * 2.2;
-        const al = 0.40 * (1 - ph * 0.75) * (1 - haze * 0.55);
-        facetedCloud(ctx, px, py, pr * 0.9, 900 + k * 29, al, 0.55);
+      // smoke plume: ONE continuous sheared ribbon, unsegmented
+      // (Denny 21:14) — nested flat ash-grey planes along a drifting
+      // spine, alpha fading with height; no stacked puffs/ruas.
+      const spine = [];
+      for (let k = 0; k <= 20; k += 1) {
+        const ph = k / 20;
+        spine.push([
+          qc.x + ph * ph * 165 * qc.s * 2.2 + Math.sin(t * 0.4 + ph * 5) * 4 * qc.s,
+          qc.y - (10 + ph * 215) * qc.s * 2.2,
+          (10 + ph * 62) * qc.s * 2.2, ph]);
       }
+      const plumeLayer = (mul, col) => {
+        ctx.fillStyle = col; ctx.beginPath();
+        spine.forEach(([x, y, w], k) => {
+          const px = x - w * mul, py = y + w * mul * 0.18;
+          k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        });
+        for (let k = spine.length - 1; k >= 0; k -= 1) {
+          const [x, y, w] = spine[k];
+          ctx.lineTo(x + w * mul, y - w * mul * 0.10);
+        }
+        ctx.closePath(); ctx.fill();
+      };
+      const smokeA = 0.26 * (1 - haze * 0.55);
+      plumeLayer(1.00, `rgba(206,186,182,${smokeA * 0.55})`);
+      plumeLayer(0.72, `rgba(218,200,192,${smokeA * 0.75})`);
+      plumeLayer(0.45, `rgba(226,208,198,${smokeA})`);
     }
   }
   if (isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF); // distant headland only — never on the foreground island (Denny: sticker)
