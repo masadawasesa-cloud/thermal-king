@@ -7,8 +7,8 @@ import { ISLANDS } from './data.js';
 export function makeCamera(w, h, f) {
   const hr = f.heading * Math.PI / 180;
   return {
-    w, h, cx: w / 2, horizon: h * (0.36 - f.pitch * 0.10),
-    focal: h * 1.05, alt: f.alt + 16,
+    w, h, cx: w / 2, horizon: h * (0.425 - f.pitch * 0.10),
+    focal: h * 1.18, alt: f.alt + 4,
     fx: Math.sin(hr), fz: -Math.cos(hr),   // forward
     rx: Math.cos(hr), rz: Math.sin(hr),    // right
     px: f.x, pz: f.z,
@@ -658,30 +658,35 @@ function drawRain(ctx, cam, t) {
   ctx.stroke();
 }
 
-// ---- The ornithopter, rear-above chase view: a built machine, not a bird.
+// ---- The ornithopter, low rear chase view: a built machine, not a bird.
+// Camera sits slightly above and behind, near aircraft altitude: the planform
+// is foreshortened (VIEW_SQUASH) so fuselage/chord compress along the view
+// axis, the fin stands upright over the tail post, and the wing reads as a
+// dihedral band — rear three-quarter, never top-down.
+const VIEW_SQUASH = 0.62;
 // Proportions from human-powered aircraft (Snowbird): very long high-aspect
 // wing, narrow tapered fuselage, pilot at pedals under a parasol wing,
 // kingpost + bracing wires, tail surfaces on a slim tail post.
 export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
   const scale = opts.scale || Math.min(w, h) / 540;
-  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.665;
+  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.69;
   const bank = opts.bank ?? f.bank;
   const pitch = f.pitch || 0;
   const buffet = f.buffet * Math.sin(t * 47) * 3;
   ctx.save();
   ctx.translate(cx + buffet, cy + Math.sin(t * 1.7) * 3 * scale - pitch * 12 * scale);
   ctx.rotate(bank * 0.42);
-  ctx.scale(scale, scale * (1 - Math.abs(pitch) * 0.07));
+  ctx.scale(scale, scale * VIEW_SQUASH * (1 - Math.abs(pitch) * 0.07));
   const flap = f.wing === 'pedal' ? Math.sin(f.flapPhase * Math.PI * 2) : 0;
   const fold = f.wing === 'fold' ? 1 : 0;
-  const span = 312 - fold * 86;                       // half wingspan
+  const span = 300 - fold * 84;                       // half wingspan
   const flex = Math.sin(t * 2.3) * 3 + (f.speed - 46) * 0.05; // gentle wing flex under load
   const tipY = -56 - flex + fold * 62 + flap * 58;    // dihedral / downstroke / feather sweep
   const hingeY = -46 - flex * 0.5 + fold * 26 + flap * 20;
   // tail first (nearest camera, low in frame), then wings, then fuselage
   drawTail(ctx, craft, f);
   for (const side of [-1, 1]) drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t);
-  drawFuselage(ctx, craft, f, t);
+  ctx.save(); ctx.scale(0.80, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
   drawRigging(ctx, span, hingeY, tipY, craft);
   ctx.restore();
   if (f.wing === 'fold' || f.speed > 66) drawSpeedLines(ctx, w, h, f, t);
@@ -783,7 +788,7 @@ function drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t) {
 
 function drawTail(ctx, craft, f) {
   // horizontal stabilizer + elevator on the slim tail post (nearest camera)
-  const ty = 112, half = 102;
+  const ty = 104, half = 86;
   ctx.beginPath();
   ctx.moveTo(-half, ty - 6);
   ctx.quadraticCurveTo(0, ty - 22, half, ty - 6);
@@ -814,12 +819,12 @@ function drawFuselage(ctx, craft, f, t) {
   body.addColorStop(0, '#5a3d22'); body.addColorStop(0.28, '#8a5f30');
   body.addColorStop(0.52, '#c89458'); body.addColorStop(0.78, '#8a5f30'); body.addColorStop(1, '#4a3018');
   ctx.beginPath();
-  ctx.moveTo(0, -138);                                   // nose tip
-  ctx.bezierCurveTo(17, -116, 31, -84, 34, -44);         // right flank to cockpit
+  ctx.moveTo(0, -126);                                   // nose tip
+  ctx.bezierCurveTo(20, -108, 32, -82, 34, -44);         // right flank to cockpit
   ctx.bezierCurveTo(35, -4, 24, 58, 10, 108);             // tapering tail post
   ctx.quadraticCurveTo(0, 120, -10, 108);
   ctx.bezierCurveTo(-24, 58, -35, -4, -34, -44);
-  ctx.bezierCurveTo(-31, -84, -17, -116, 0, -138);
+  ctx.bezierCurveTo(-32, -82, -20, -108, 0, -126);
   ctx.closePath();
   ctx.fillStyle = body; ctx.fill();
   ctx.strokeStyle = 'rgba(36,22,12,0.95)'; ctx.lineWidth = 3; ctx.stroke();
@@ -848,44 +853,44 @@ function drawFuselage(ctx, craft, f, t) {
     ctx.beginPath(); ctx.moveTo(-hw, y); ctx.quadraticCurveTo(0, y + 7, hw, y); ctx.stroke();
   }
   // nose cap + pitot
-  ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(0, -134, 5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(0, -122, 5, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(52,40,30,0.9)'; ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.moveTo(0, -138); ctx.lineTo(0, -168); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -126); ctx.lineTo(0, -152); ctx.stroke();
 
   // instrument panel ahead of cockpit: small, lit, three dials + vario lamp
   ctx.fillStyle = '#20160d';
-  roundRect(ctx, -16, -90, 32, 13, 6); ctx.fill();
-  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 1.6; roundRect(ctx, -16, -90, 32, 13, 6); ctx.stroke();
-  const dials = [[-9, f.speed / 110], [0, (f.alt % 400) / 400], [9, f.heading / 360]];
+  roundRect(ctx, -13, -92, 26, 11, 5); ctx.fill();
+  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 1.6; roundRect(ctx, -13, -92, 26, 11, 5); ctx.stroke();
+  const dials = [[-7.5, f.speed / 110], [0, (f.alt % 400) / 400], [7.5, f.heading / 360]];
   for (const [ox, fr] of dials) {
-    ctx.fillStyle = '#ffd76e'; ctx.beginPath(); ctx.arc(ox, -83.5, 2.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(ox, -86.5, 2.1, 0, 7); ctx.fill();
     ctx.stroke();
     const a = -2.3 + fr * 4.6;
-    ctx.strokeStyle = '#c23b2e'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(ox, -83.5); ctx.lineTo(ox + Math.cos(a) * 2.8, -83.5 + Math.sin(a) * 2.8); ctx.stroke();
+    ctx.strokeStyle = '#8a6424'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(ox, -86.5); ctx.lineTo(ox + Math.cos(a) * 2.4, -86.5 + Math.sin(a) * 2.4); ctx.stroke();
   }
   ctx.fillStyle = f.vario > 0.2 ? '#5aff8a' : (f.vario < -2 ? '#ff5a4d' : '#ffd76e');
-  ctx.beginPath(); ctx.arc(0, -79, 2, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -82.5, 1.7, 0, 7); ctx.fill();
 
   // open cockpit: rim, pilot from behind-above, arms to stick, scarf streaming
   ctx.fillStyle = '#241708';
   ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = '#8a6424'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#31556b'; // jacket back/shoulders
-  ctx.beginPath(); ctx.ellipse(0, -30, 21, 16, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2e7d8c'; // jacket back/shoulders
+  ctx.beginPath(); ctx.ellipse(0, -36, 25, 20, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = '#5e3a1e'; ctx.lineWidth = 7; ctx.lineCap = 'round'; // arms forward
   for (const side of [-1, 1]) {
     ctx.beginPath(); ctx.moveTo(side * 16, -38);
     ctx.quadraticCurveTo(side * 22, -52, side * 9, -62); ctx.stroke();
   }
-  ctx.fillStyle = '#a9763f'; // leather flight helmet seen from behind
-  ctx.beginPath(); ctx.arc(0, -54, 13.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e8c898'; // pale leather helmet, reads against dark fuselage
+  ctx.beginPath(); ctx.arc(0, -62, 16.5, 0, 7); ctx.fill();
   ctx.strokeStyle = '#4c3018'; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(0, -67); ctx.quadraticCurveTo(2, -54, 0, -42); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-13, -56); ctx.quadraticCurveTo(0, -50, 13, -56); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -78); ctx.quadraticCurveTo(2, -62, 0, -47); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-16, -64); ctx.quadraticCurveTo(0, -57, 16, -64); ctx.stroke();
   ctx.fillStyle = '#c9973f'; // goggle strap buckle at back of helmet
-  ctx.fillRect(-4, -60, 8, 5);
+  ctx.fillRect(-4, -66, 8, 5);
   ctx.strokeStyle = '#c94f38'; ctx.lineWidth = 4; // scarf streaming in slipstream
   ctx.beginPath(); ctx.moveTo(10, -42);
   ctx.bezierCurveTo(26, -40 + Math.sin(t * 7) * 4, 38, -26 + Math.sin(t * 7 + 1) * 6, 52, -14 + Math.sin(t * 7 + 2) * 7);
@@ -903,19 +908,20 @@ function drawFuselage(ctx, craft, f, t) {
   ctx.beginPath(); ctx.arc(0, 26, 7, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.arc(-3, 23, 2.6, 0, 7); ctx.fill();
 
-  // vertical fin + rudder rising toward camera over the tail post
+  // vertical fin + rudder standing upright over the tail post (rear view:
+  // the blade rises up-screen from the tail, it does not lie along the body)
   ctx.beginPath();
-  ctx.moveTo(0, 52);
-  ctx.bezierCurveTo(11, 76, 14, 100, 12, 124);
-  ctx.quadraticCurveTo(0, 132, -12, 124);
-  ctx.bezierCurveTo(-14, 100, -11, 76, 0, 52);
+  ctx.moveTo(0, 16);
+  ctx.bezierCurveTo(9, 42, 11, 80, 9, 124);
+  ctx.quadraticCurveTo(0, 132, -9, 124);
+  ctx.bezierCurveTo(-11, 80, -9, 42, 0, 16);
   ctx.closePath();
   const fg = ctx.createLinearGradient(-16, 0, 16, 0);
   fg.addColorStop(0, '#8a6424'); fg.addColorStop(0.5, craft.trim); fg.addColorStop(1, '#7a4a26');
   ctx.fillStyle = fg; ctx.fill();
   ctx.strokeStyle = 'rgba(40,26,16,0.9)'; ctx.lineWidth = 2.6; ctx.stroke();
   ctx.strokeStyle = 'rgba(40,26,16,0.65)'; ctx.lineWidth = 2; // rudder hinge
-  ctx.beginPath(); ctx.moveTo(0, 70); ctx.quadraticCurveTo(3, 100, 2, 126); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 26); ctx.quadraticCurveTo(3, 80, 2, 126); ctx.stroke();
 
   // landing skids splayed on struts
   ctx.strokeStyle = '#4c3822'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
