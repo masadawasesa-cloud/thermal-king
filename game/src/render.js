@@ -187,6 +187,7 @@ for (const [k, stops] of Object.entries({
 const SHADOW_TINT = hexRgb('#4a5570'); // cool ambient in unlit faces
 const SUN = (() => { const v = [-0.58, 0.78, -0.30]; const l = Math.hypot(...v); return v.map(x => x / l); })();
 
+const volcanoAz = seed => Math.PI / 2 + ((seed % 70) / 100 - 0.35); // breach/lava on camera-facing flank
 function coastR(ang, seed) {
   return 0.94 + 0.09 * Math.sin(ang * 3 + seed) + 0.055 * Math.sin(ang * 6 + seed * 1.7)
        + 0.03 * Math.sin(ang * 11 + seed * 0.6);
@@ -206,10 +207,41 @@ function islandHeight(isl, seed, u, v) {
     const rim = Math.exp(-((t - 0.82) ** 2) / 0.012);
     h = isl.h * (0.16 + 0.84 * rim) * (0.55 + 0.6 * rg);
     h *= Math.max(0, 1 - Math.max(0, t - 0.97) * 14);
+  } else if (isl.kind === 'volcano') {
+    // Asymmetric stratovolcano, NOT a smooth cone: summit offset from centre,
+    // elliptical base, concave profile (gentle apron, steep upper cone),
+    // radial gully/ridge carving, a parasitic shoulder cone, one breached
+    // crater-rim sector, and an irregular rim ring around a real bowl.
+    const sa = (seed % 360) * Math.PI / 180;
+    const su = Math.cos(sa) * 0.06, sv = Math.sin(sa) * 0.05; // offset summit
+    const du = (u - su) * 1.12, dv = (v - sv) * 0.88;         // elliptical base
+    const dd = Math.hypot(du, dv), aa = Math.atan2(dv, du);
+    const tt = dd / coastR(aa, seed);
+    if (tt >= 1.04) return -6;
+    // concave stratovolcano profile + broad apron
+    let h = isl.h * (0.80 * Math.pow(Math.max(0, 1 - tt), 1.85)
+                   + 0.42 * Math.pow(Math.max(0, 1 - tt), 0.50));
+    h *= 1 + 0.30 * Math.sin(aa * 3 + seed) * tt + 0.16 * Math.sin(aa * 5 - seed * 1.3) * tt; // lobed flanks
+    // radial ridges/gullies: angular ridged noise, strongest mid-flank
+    const flank = Math.sin(Math.min(1, tt) * Math.PI);
+    const gully = ridged(Math.cos(aa) * 2.1 + seed * 0.21, Math.sin(aa) * 2.1 - tt * 2.6, seed + 41);
+    h *= 0.72 + 0.55 * Math.pow(gully, 1.6) * (0.35 + 0.65 * flank);
+    h += isl.h * 0.07 * flank * (rg2 - 0.45);
+    // parasitic shoulder cone on one flank
+    const pa = sa + 2.1, pu = Math.cos(pa) * 0.52, pv = Math.sin(pa) * 0.52;
+    h = Math.max(h, isl.h * 0.52 * Math.exp(-(((u - pu) ** 2) + ((v - pv) ** 2)) / 0.06)
+                   * (0.7 + 0.5 * gully));
+    // irregular crater rim ring + bowl; one sector breached lower (lava exit)
+    const rimR = 0.15 + 0.012 * Math.sin(aa * 5 + seed) + 0.006 * Math.sin(aa * 9 - seed);
+    const breach = Math.max(0, Math.cos(aa - volcanoAz(seed))) ** 6; // 1 at breach azimuth
+    h += isl.h * 0.055 * (1 - 0.75 * breach) * Math.exp(-(((dd - rimR) ** 2)) / 0.0016);
+    h -= isl.h * 0.13 * Math.exp(-(dd * dd) / 0.006);           // crater bowl
+    h -= isl.h * 0.10 * breach * Math.exp(-(((dd - rimR * 1.6) ** 2)) / 0.01); // breach channel
+    if (t > 0.93) h *= Math.max(0, 1 - (t - 0.93) / 0.11);
+    return Math.max(-6, h);
   } else {
     let prof;
-    if (isl.kind === 'volcano') prof = Math.pow(Math.max(0, 1 - t), 0.92);
-    else if (isl.kind === 'spire') prof = Math.pow(Math.max(0, 1 - t * t), 1.7);
+    if (isl.kind === 'spire') prof = Math.pow(Math.max(0, 1 - t * t), 1.7);
     else if (isl.kind === 'basalt') prof = Math.pow(Math.max(0, 1 - t * t), 0.75);
     else prof = Math.pow(Math.max(0, 1 - t * t), 1.05);
     // summits along the spine: varied height/width, saddles between them
@@ -225,10 +257,6 @@ function islandHeight(isl, seed, u, v) {
     h = isl.h * prof * (0.34 + 0.78 * peaks) * (1 - rough + rough * (0.35 + 0.95 * rg));
     h += isl.h * 0.10 * prof * (rg2 - 0.45); // spur/gully detail
     h *= 0.82 + 0.42 * Math.pow(rg, 2.2); // sharp crests, carved gullies between
-    if (isl.kind === 'volcano') { // crater bowl + radial gullies on the cone
-      h -= isl.h * 0.13 * Math.exp(-(d * d) / 0.007);
-      h *= 1 - 0.16 * Math.max(0, Math.sin(ang * 13 + seed)) * t;
-    }
     if (isl.kind === 'basalt') { // terraced strata benches
       const step = isl.h / 7, q = h / step, fl = Math.floor(q);
       h = (fl + Math.min(1, Math.max(0, (q - fl - 0.62) / 0.38))) * step;
@@ -241,7 +269,7 @@ function islandHeight(isl, seed, u, v) {
 const meshCache = new Map();
 function islandMesh(isl) {
   if (meshCache.has(isl.id)) return meshCache.get(isl.id);
-  const seed = hash(isl.id), N = 32, ext = 1.16;
+  const seed = hash(isl.id), N = isl.kind === 'volcano' ? 44 : 32, ext = 1.16;
   const verts = [], tris = [];
   for (let j = 0; j <= N; j += 1) for (let i = 0; i <= N; i += 1) {
     let u = (i / N * 2 - 1) * ext, v = (j / N * 2 - 1) * ext;
@@ -249,8 +277,9 @@ function islandMesh(isl) {
       u += (vhash(i, j, seed + 51) - 0.5) * 0.045;
       v += (vhash(j, i, seed + 77) - 0.5) * 0.045;
     }
-    const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : isl.kind==='volcano'||isl.kind==='spire' ? 1.62 : 1.45;
-    verts.push([isl.x + u * isl.r, islandHeight(isl, seed, u, v) * hMul, isl.z + v * isl.r, u, v]);
+    const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : isl.kind==='volcano' ? 1.34 : isl.kind==='spire' ? 1.62 : 1.45;
+    const rMul = isl.kind === 'volcano' ? 1.30 : 1;
+    verts.push([isl.x + u * isl.r * rMul, islandHeight(isl, seed, u, v) * hMul, isl.z + v * isl.r * rMul, u, v]);
   }
   const at = (i, j) => verts[j * (N + 1) + i];
   for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) {
@@ -263,8 +292,11 @@ function islandMesh(isl) {
       const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
       if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const cy = (a[1] + b[1] + c[1]) / 3;
-      tris.push({ tri, n: [nx, ny, nz], elev: cy / (isl.h * 1.38), slope: 1 - ny,
+      const cu = (a[3] + b[3] + c[3]) / 3, cv = (a[4] + b[4] + c[4]) / 3;
+      const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : isl.kind==='volcano' ? 1.34 : isl.kind==='spire' ? 1.62 : 1.45;
+      tris.push({ tri, n: [nx, ny, nz], elev: cy / (isl.h * hMul), slope: 1 - ny,
         cx: (a[0] + b[0] + c[0]) / 3, cz: (a[2] + b[2] + c[2]) / 3,
+        cu, cv, cd: Math.hypot(cu, cv), cang: Math.atan2(cv, cu),
         patch: vnoise(a[3] * 2.2 + seed, a[4] * 2.2, seed + 7) });
     }
   }
@@ -281,8 +313,47 @@ function islandMesh(isl) {
   return mesh;
 }
 function faceColor(isl, f, hazeCol, hazeF) {
-  if (f.baseCol) return cssC(mixC(f.baseCol, hazeCol, hazeF));
+  if (f.baseCol) return cssC(mixC(f.baseCol, hazeCol, hazeF * (f.hazeMul ?? 1)));
   const ramp = RAMPS[isl.kind];
+  if (isl.kind === 'volcano') {
+    // Stratovolcano colour: green vegetated apron, brown/red strata mid-flank,
+    // dark basalt + grey-lavender ash cap up top, black lava-flow channel with
+    // glowing cracks running down the breached sector.
+    const e0 = Math.min(0.999, Math.max(0, f.elev));
+    const seed = hash(isl.id), sa = (seed % 360) * Math.PI / 180;
+    let col;
+    if (e0 < 0.30) { // vegetated lower slopes, stepped forest patches
+      col = mixC(ramp[1], ramp[2], Math.min(1, e0 / 0.30) * 0.7 + Math.round(f.patch * 3) / 3 * 0.3);
+      if (f.slope > 0.45) col = mixC(col, hexRgb('#6b4c36'), 0.6); // bare gully walls
+    } else if (e0 < 0.62) { // strata bands: rust / ochre / dark basalt
+      const band = Math.sin(e0 * 46 + f.patch * 3.0);
+      col = band > 0.35 ? hexRgb('#7c4630') : band > -0.35 ? hexRgb('#5f4034') : hexRgb('#42332f');
+      const rib = Math.sin(f.cang * 18 + seed); if (rib > 0.55) col = mixC(col, hexRgb('#332825'), 0.45); // gully shadow ribs
+      if (f.slope < 0.25) col = mixC(col, ramp[2], 0.28); // green ledges
+    } else { // ash cap: grey-lavender, darker in gullies
+      col = mixC(hexRgb('#77665e'), hexRgb('#463b37'), Math.min(1, (e0 - 0.62) * 2.4));
+      if (f.slope > 0.4) col = mixC(col, hexRgb('#463c3a'), 0.5);
+    }
+    // lava flow: channel from breach azimuth, winding by patch noise
+    const flowAz = volcanoAz(seed) + Math.sin(f.cd * 7 + seed) * 0.16;
+    let da = Math.abs(((f.cang - flowAz + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (da < 0.13 && f.cd > 0.10 && f.cd < 0.78 && e0 > 0.10) {
+      const core = 1 - da / 0.13;
+      col = mixC(col, hexRgb('#2e2624'), 0.35 + 0.6 * core); // cooled black flow
+      if (core > 0.45 && f.patch > 0.52 && e0 > 0.30) // glowing cracks, upper flow
+        col = mixC(col, hexRgb(f.patch > 0.72 ? '#ffb03a' : '#e85d1e'), (core - 0.4) * 1.5);
+    }
+    if (f.cd < 0.13 && e0 > 0.55) col = mixC(col, hexRgb('#3a2c28'), 0.65); // crater interior
+    const diff = f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2];
+    const cls = diff > 0.62 ? 0 : diff > 0.30 ? 1 : 2;
+    const lit = [1.20, 0.94, 0.56][cls];
+    col = [col[0] * lit, col[1] * lit, col[2] * lit];
+    if (cls === 0) col = mixC(col, hexRgb('#f4c37d'), 0.14);
+    if (cls === 2) col = mixC(col, SHADOW_TINT, 0.40);
+    col = [col[0] * 0.80, col[1] * 0.80, col[2] * 0.82];
+    f.baseCol = col; f.hazeMul = 0.45;
+    return cssC(mixC(col, hazeCol, hazeF * 0.45));
+  }
   const eRaw = Math.min(0.999, Math.max(0, f.elev));
   const e = Math.round(eRaw * 7) / 7; // painterly elevation bands, not gradient
   // elevation ramp, but steep faces read as bare rock/scree whatever height
@@ -362,21 +433,72 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
     }
   }
   if (isl.kind === 'volcano') {
-    const craterY = islandHeight(isl, seed, 0, 0) * 1.38;
-    const q = project(cam, isl.x, craterY, isl.z);
-    if (q) {
-      ctx.fillStyle = '#4a3630';
-      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(4, 58 * q.s), Math.max(2, 17 * q.s), 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#ff8a3d';
-      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(3, 36 * q.s), Math.max(1.5, 10 * q.s), 0, 0, 7); ctx.fill();
+    // Crater: irregular rim ring following real terrain, glowing lava pool,
+    // a lava streak down the breached flank, and a wind-drifting smoke plume.
+    const sa = (seed % 360) * Math.PI / 180;
+    const su = Math.cos(sa) * 0.06, sv = Math.sin(sa) * 0.05;
+    const surf = (u, v) => project(cam, isl.x + u * isl.r * 1.30,
+      Math.max(0, islandHeight(isl, seed, u, v)) * 1.34, isl.z + v * isl.r * 1.30);
+    const qc = surf(su, sv);
+    if (qc && qc.depth < 5200) {
+      const haze = Math.min(0.72, Math.max(0, (dist - 1500) / 4200));
+      // lava streak: terrain-hugging polyline from breach down the flank
+      const flowAz = volcanoAz(seed);
+      ctx.save(); ctx.lineCap = 'round';
+      for (const [wdt, col] of [[7, 'rgba(46,32,28,0.85)'], [3.2, 'rgba(232,93,30,0.9)'],
+                                [1.4, 'rgba(255,190,70,0.95)']]) {
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.7, wdt * qc.s * 2.2);
+        ctx.beginPath(); let started = false;
+        for (let k = 0; k <= 14; k += 1) {
+          const dd = 0.12 + (k / 14) * 0.58;
+          const az = flowAz + Math.sin(dd * 7 + seed) * 0.16;
+          const p = surf(su + Math.cos(az) * dd / 1.12, sv + Math.sin(az) * dd / 0.88);
+          if (!p) { started = false; continue; }
+          if (!started) { ctx.moveTo(p.x, p.y - 1); started = true; } else ctx.lineTo(p.x, p.y - 1);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+      // irregular crater rim (dark basalt, sunlit on the left arc)
+      for (const [off, col, lw] of [[0, 'rgba(58,44,40,0.9)', 3.2], [1, 'rgba(214,178,140,0.75)', 1.6]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = Math.max(0.8, lw * qc.s * 2.2);
+        ctx.beginPath(); let started = false;
+        const a0 = off ? Math.PI * 0.55 : 0, a1 = off ? Math.PI * 1.45 : Math.PI * 2;
+        for (let k = 0; k <= 36; k += 1) {
+          const aa = a0 + (k / 36) * (a1 - a0);
+          const rimR = 0.15 + 0.012 * Math.sin(aa * 5 + seed) + 0.006 * Math.sin(aa * 9 - seed);
+          const p = surf(su + Math.cos(aa) * rimR / 1.12, sv + Math.sin(aa) * rimR / 0.88);
+          if (!p) { started = false; continue; }
+          if (!started) { ctx.moveTo(p.x, p.y); started = true; } else ctx.lineTo(p.x, p.y);
+        }
+        if (!off) ctx.closePath();
+        ctx.stroke();
+      }
+      // lava pool with pulsing glow
+      const pulse = 0.82 + Math.sin(t * 2.1 + seed) * 0.18;
+      const poolR = Math.max(2.5, 54 * qc.s); qc.y -= poolR * 0.42;
+      const glow = ctx.createRadialGradient(qc.x, qc.y, 0, qc.x, qc.y, poolR * 2.6);
+      glow.addColorStop(0, `rgba(255,150,50,${0.55 * pulse * (1 - haze)})`);
+      glow.addColorStop(1, 'rgba(255,110,30,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.ellipse(qc.x, qc.y, poolR * 2.6, poolR * 1.1, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3a2c28';
+      ctx.beginPath(); ctx.ellipse(qc.x, qc.y, poolR, poolR * 0.34, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e85d1e';
+      ctx.beginPath(); ctx.ellipse(qc.x, qc.y, poolR * 0.72, poolR * 0.24, 0, 0, 7); ctx.fill();
       ctx.fillStyle = '#ffc94d';
-      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(1.5, 16 * q.s), Math.max(1, 5 * q.s), 0, 0, 7); ctx.fill();
-      ctx.fillStyle = 'rgba(245,242,238,0.45)';
-      for (let k = 0; k < 4; k += 1) {
-        ctx.beginPath();
-        ctx.ellipse(q.x + k * 22 * q.s + Math.sin(t * 0.4 + k) * 4, q.y - (26 + k * 30) * q.s,
-          (20 + k * 13) * q.s, (12 + k * 6) * q.s, 0, 0, 7);
-        ctx.fill();
+      ctx.beginPath(); ctx.ellipse(qc.x - poolR * 0.12, qc.y, poolR * 0.38 * pulse, poolR * 0.13, 0, 0, 7); ctx.fill();
+      // smoke plume: layered puffs rising and drifting downwind (+x on screen)
+      for (let k = 13; k >= 0; k -= 1) {
+        const ph = (t * 0.07 + k / 14) % 1;               // rise cycle
+        const px = qc.x + ph * ph * 150 * qc.s * 2.2 + Math.sin(t * 0.5 + k * 1.7) * 5 * qc.s;
+        const py = qc.y - (14 + ph * 210) * qc.s * 2.2;
+        const pr = (13 + ph * 52) * qc.s * 2.2;
+        const al = 0.40 * (1 - ph * 0.75) * (1 - haze * 0.55);
+        ctx.fillStyle = `rgba(226,220,214,${al})`;
+        ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.62, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(110,100,98,${al * 0.8})`; // ash-grey underside
+        ctx.beginPath(); ctx.ellipse(px, py + pr * 0.30, pr * 0.82, pr * 0.36, 0, 0, 7); ctx.fill();
       }
     }
   }
