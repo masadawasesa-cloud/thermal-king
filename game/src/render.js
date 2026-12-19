@@ -525,21 +525,22 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
       }
     }
   }
-  if (isl.id === 'gullspire' || isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t);
+  if (isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF); // distant headland only — never on the foreground island (Denny: sticker)
 }
 
-function drawLighthouse(ctx, cam, isl, t) {
+function drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF) {
   // Anchored on the island's camera-facing shoulder, using real terrain
   // height — never a floating buoy. Screen-space billboard proportions keep
   // tower/gallery/lamp readable at cover distance without ballooning nearby.
   const seed = hash(isl.id);
-  const u = 0.34, v = 0.42;
-  const hMul = isl.kind === 'spire' ? 1.62 : 1.15;
+  const u = -0.52, v = 0.48; // sea-facing headland shoulder of the distant reef
+  const hMul = 1.15;
   const groundY = Math.max(8, islandHeight(isl, seed, u, v) * hMul);
   const base = project(cam, isl.x + u * isl.r, groundY, isl.z + v * isl.r);
   if (!base || base.depth > 4200) return;
-  const H = Math.min(96, 86 * base.s);                     // tower height px, true scale
-  if (H < 30) return; // far towers stay tiny/hidden, never billboard-huge
+  const H = Math.min(36, 130 * base.s);                    // distant scale, never foreground billboard
+  if (H < 11) return; // beyond readable distance it simply is not there
+  const hz = hex => cssC(mixC(hexRgb(hex), hazeCol, Math.min(0.85, hazeF + 0.34)));
   const W = H * 0.20;                                      // base half-width
   const x = base.x, y = base.y;
   const topY = y - H;
@@ -551,17 +552,20 @@ function drawLighthouse(ctx, cam, isl, t) {
   for (const dir of [-1, 1]) {
     const bx = x + dir * H * 1.55, by = lampY + Math.sin(beamA) * dir * H * 0.34;
     const bg = ctx.createLinearGradient(x, lampY, bx, by);
-    bg.addColorStop(0, 'rgba(255,226,150,0.34)'); bg.addColorStop(1, 'rgba(255,226,150,0)');
+    bg.addColorStop(0, 'rgba(255,226,150,0.13)'); bg.addColorStop(1, 'rgba(255,226,150,0)');
     ctx.fillStyle = bg; ctx.beginPath();
     ctx.moveTo(x, lampY - H * 0.035); ctx.lineTo(bx, by - H * 0.20);
     ctx.lineTo(bx, by + H * 0.20); ctx.lineTo(x, lampY + H * 0.035);
     ctx.closePath(); ctx.fill();
   }
+  // contact shadow cast right-downhill (sun upper left), grounding the tower
+  ctx.fillStyle = 'rgba(30,44,52,0.45)';
+  ctx.beginPath(); ctx.ellipse(x + W*1.5, y + H*0.06, W*2.4, H*0.05, 0.12, 0, 7); ctx.fill();
   // rock plinth the tower actually stands on, with surf at its foot
   poly(ctx, [{x:x-W*2.5,y:y+H*0.10},{x:x-W*1.5,y:y-H*0.05},{x:x-W*0.7,y:y-H*0.02},
-             {x:x+W*0.8,y:y-H*0.03},{x:x+W*1.7,y:y+H*0.03},{x:x+W*2.6,y:y+H*0.12}], '#5d5148');
+             {x:x+W*0.8,y:y-H*0.03},{x:x+W*1.7,y:y+H*0.03},{x:x+W*2.6,y:y+H*0.12}], hz('#5d5148'));
   poly(ctx, [{x:x-W*2.5,y:y+H*0.10},{x:x-W*1.5,y:y-H*0.05},{x:x-W*0.4,y:y+H*0.02},
-             {x:x-W*0.9,y:y+H*0.11}], '#8a7663');
+             {x:x-W*0.9,y:y+H*0.11}], hz('#8a7663'));
   ctx.strokeStyle = 'rgba(255,252,240,0.8)'; ctx.lineWidth = Math.max(1, H*0.022);
   ctx.beginPath(); ctx.ellipse(x, y + H*0.13, W*2.7, H*0.055, 0, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke();
   // tapered tower, clipped horizontal daymark stripes, lit left / shade right
@@ -569,7 +573,7 @@ function drawLighthouse(ctx, cam, isl, t) {
   ctx.moveTo(x - W, y); ctx.lineTo(x - taper(topY), topY);
   ctx.lineTo(x + taper(topY), topY); ctx.lineTo(x + W, y); ctx.closePath();
   ctx.save(); ctx.clip();
-  const bands = ['#c94f38','#f6ecd4','#c94f38','#f6ecd4','#c94f38'];
+  const bands = ['#c94f38','#f6ecd4','#c94f38','#f6ecd4','#c94f38'].map(hz);
   bands.forEach((col, i) => {
     ctx.fillStyle = col;
     ctx.fillRect(x - W - 2, topY + H * i / bands.length, W * 2 + 4, H / bands.length + 1);
@@ -613,7 +617,7 @@ function drawLighthouse(ctx, cam, isl, t) {
     ctx.beginPath(); ctx.moveTo(x + fx*lampW*2*0.5, lampTop);
     ctx.lineTo(x + fx*lampW*2*0.5, galY); ctx.stroke();
   }
-  ctx.fillStyle = '#8e3b2e';
+  ctx.fillStyle = hz('#8e3b2e');
   ctx.beginPath(); ctx.moveTo(x - lampW*1.35, lampTop);
   ctx.quadraticCurveTo(x, lampTop - H*0.20, x + lampW*1.35, lampTop);
   ctx.closePath(); ctx.fill();
