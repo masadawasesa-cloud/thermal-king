@@ -47,6 +47,7 @@ export function drawWorld(ctx, cam, leg, state, t) {
   ctx.fillStyle = sg; ctx.fillRect(0, 0, w, cam.horizon * 1.4);
   ctx.fillStyle = '#fff6d6'; ctx.beginPath(); ctx.arc(sunX, sunY, h * 0.032, 0, 7); ctx.fill();
   drawClouds(ctx, cam, t);
+  drawFarRanges(ctx, cam, leg);
   // sea
   const sea = ctx.createLinearGradient(0, cam.horizon, 0, h);
   sea.addColorStop(0, leg.id === 3 ? '#2c5f6b' : '#2e8b8b');
@@ -66,13 +67,43 @@ export function drawWorld(ctx, cam, leg, state, t) {
   if (leg.id === 3) drawRain(ctx, cam, t);
 }
 
+// Distant layered ranges on the horizon: far = pale sky-coloured silhouette,
+// mid = one shade step darker. Overlap + value steps give diorama depth
+// before any island detail (research: silhouettes/planes before texture).
+function drawFarRanges(ctx, cam, leg) {
+  const layers = [
+    { base: cam.horizon + 2, amp: cam.h * 0.115, col: leg.id === 3 ? 'rgba(120,140,160,0.55)' : 'rgba(146,178,172,0.62)', seed: 5, cap: 'rgba(255,240,214,0.5)' },
+    { base: cam.horizon + 4, amp: cam.h * 0.075, col: leg.id === 3 ? 'rgba(84,110,124,0.72)' : 'rgba(94,140,134,0.78)', seed: 11, cap: 'rgba(255,236,200,0.35)' },
+  ];
+  for (const L of layers) {
+    ctx.fillStyle = L.col; ctx.beginPath(); ctx.moveTo(-10, L.base);
+    const peaks = [];
+    for (let i = 0; i <= 28; i += 1) {
+      const x = i / 28 * cam.w;
+      const n = ridged(i * 0.42 + L.seed, L.seed * 0.7, L.seed);
+      const y = L.base - L.amp * (0.25 + 0.95 * n * n);
+      peaks.push([x, y]); ctx.lineTo(x, y);
+    }
+    ctx.lineTo(cam.w + 10, L.base); ctx.closePath(); ctx.fill();
+    // ragged warm caps on the highest crests only
+    ctx.fillStyle = L.cap;
+    for (let i = 1; i < peaks.length - 1; i += 1) {
+      const [x, y] = peaks[i];
+      if (y < peaks[i - 1][1] && y < peaks[i + 1][1] && y < L.base - L.amp * 0.72) {
+        ctx.beginPath(); ctx.moveTo(x - 16, y + 13); ctx.lineTo(x, y);
+        ctx.lineTo(x + 15, y + 12); ctx.lineTo(x + 5, y + 8); ctx.lineTo(x - 4, y + 11);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+}
 function drawClouds(ctx, cam, t) {
   ctx.save();
   for (let i = 0; i < 6; i += 1) {
     const x = ((seeded(i + 3) * 1.3 + t * 0.002 * (i % 3 + 1)) % 1.3 - 0.15) * cam.w;
     const y = cam.horizon * (0.16 + seeded(i + 9) * 0.55);
-    const s = cam.h * (0.028 + seeded(i + 20) * 0.04);
-    ctx.fillStyle = 'rgba(255,250,238,0.5)';
+    const s = cam.h * (0.020 + seeded(i + 20) * 0.026);
+    ctx.fillStyle = 'rgba(255,250,238,0.38)';
     for (const [ox, oy, r] of [[0,0,1],[0.8,0.12,0.72],[-0.8,0.14,0.66],[0.25,-0.3,0.6]]) {
       ctx.beginPath(); ctx.ellipse(x + ox * s, y + oy * s, s * r, s * r * 0.42, 0, 0, 7); ctx.fill();
     }
@@ -166,7 +197,8 @@ function islandHeight(isl, seed, u, v) {
   if (t >= 1.04) return -6;
   const spine = (seed % 628) / 100;
   const along = u * Math.cos(spine) + v * Math.sin(spine);
-  const across = -u * Math.sin(spine) + v * Math.cos(spine);
+  let across = -u * Math.sin(spine) + v * Math.cos(spine);
+  across *= across > 0 ? 1.45 : 0.78; // asymmetric: steep leeward, rolling windward
   const rg = ridged(u * 2.6 + seed * 0.13, v * 2.6 - seed * 0.07, seed);
   const rg2 = ridged(u * 5.5 - seed * 0.05, v * 5.5 + seed * 0.11, seed + 91);
   let h;
@@ -176,7 +208,7 @@ function islandHeight(isl, seed, u, v) {
     h *= Math.max(0, 1 - Math.max(0, t - 0.97) * 14);
   } else {
     let prof;
-    if (isl.kind === 'volcano') prof = Math.pow(Math.max(0, 1 - t), 1.25);
+    if (isl.kind === 'volcano') prof = Math.pow(Math.max(0, 1 - t), 0.92);
     else if (isl.kind === 'spire') prof = Math.pow(Math.max(0, 1 - t * t), 1.7);
     else if (isl.kind === 'basalt') prof = Math.pow(Math.max(0, 1 - t * t), 0.75);
     else prof = Math.pow(Math.max(0, 1 - t * t), 1.05);
@@ -192,8 +224,9 @@ function islandHeight(isl, seed, u, v) {
     const rough = isl.kind === 'green' ? 0.30 : isl.kind === 'spire' ? 0.66 : 0.52;
     h = isl.h * prof * (0.34 + 0.78 * peaks) * (1 - rough + rough * (0.35 + 0.95 * rg));
     h += isl.h * 0.10 * prof * (rg2 - 0.45); // spur/gully detail
+    h *= 0.82 + 0.42 * Math.pow(rg, 2.2); // sharp crests, carved gullies between
     if (isl.kind === 'volcano') { // crater bowl + radial gullies on the cone
-      h -= isl.h * 0.20 * Math.exp(-(d * d) / 0.016);
+      h -= isl.h * 0.13 * Math.exp(-(d * d) / 0.007);
       h *= 1 - 0.16 * Math.max(0, Math.sin(ang * 13 + seed)) * t;
     }
     if (isl.kind === 'basalt') { // terraced strata benches
@@ -208,11 +241,15 @@ function islandHeight(isl, seed, u, v) {
 const meshCache = new Map();
 function islandMesh(isl) {
   if (meshCache.has(isl.id)) return meshCache.get(isl.id);
-  const seed = hash(isl.id), N = 38, ext = 1.16;
+  const seed = hash(isl.id), N = 32, ext = 1.16;
   const verts = [], tris = [];
   for (let j = 0; j <= N; j += 1) for (let i = 0; i <= N; i += 1) {
-    const u = (i / N * 2 - 1) * ext, v = (j / N * 2 - 1) * ext;
-    const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : 1.38;
+    let u = (i / N * 2 - 1) * ext, v = (j / N * 2 - 1) * ext;
+    if (i > 0 && i < N && j > 0 && j < N) { // jitter: no regular grid mosaic
+      u += (vhash(i, j, seed + 51) - 0.5) * 0.045;
+      v += (vhash(j, i, seed + 77) - 0.5) * 0.045;
+    }
+    const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : isl.kind==='volcano'||isl.kind==='spire' ? 1.62 : 1.45;
     verts.push([isl.x + u * isl.r, islandHeight(isl, seed, u, v) * hMul, isl.z + v * isl.r, u, v]);
   }
   const at = (i, j) => verts[j * (N + 1) + i];
@@ -228,7 +265,7 @@ function islandMesh(isl) {
       const cy = (a[1] + b[1] + c[1]) / 3;
       tris.push({ tri, n: [nx, ny, nz], elev: cy / (isl.h * 1.38), slope: 1 - ny,
         cx: (a[0] + b[0] + c[0]) / 3, cz: (a[2] + b[2] + c[2]) / 3,
-        patch: vnoise(a[3] * 4 + seed, a[4] * 4, seed + 7) });
+        patch: vnoise(a[3] * 2.2 + seed, a[4] * 2.2, seed + 7) });
     }
   }
   let top = verts[0]; for (const p of verts) if (p[1] > top[1]) top = p;
@@ -246,23 +283,28 @@ function islandMesh(isl) {
 function faceColor(isl, f, hazeCol, hazeF) {
   if (f.baseCol) return cssC(mixC(f.baseCol, hazeCol, hazeF));
   const ramp = RAMPS[isl.kind];
-  const e = Math.min(0.999, Math.max(0, f.elev));
+  const eRaw = Math.min(0.999, Math.max(0, f.elev));
+  const e = Math.round(eRaw * 7) / 7; // painterly elevation bands, not gradient
   // elevation ramp, but steep faces read as bare rock/scree whatever height
   let col;
   if (f.slope > 0.42 && e > 0.10) {
     col = mixC(ramp[3], ramp[4], Math.min(1, (f.slope - 0.42) * 1.8 + e * 0.35));
     const band = Math.sin(f.elev * isl.h * 0.16 + f.patch * 2.2); // strata bands
-    col = mixC(col, band > 0 ? ramp[5] : ramp[2], 0.16);
+    col = mixC(col, band > 0 ? ramp[5] : ramp[2], 0.24);
   } else {
     const seg = e * (ramp.length - 1), i0 = Math.min(ramp.length - 2, Math.floor(seg));
     col = mixC(ramp[i0], ramp[i0 + 1], seg - i0);
-    if (e > 0.06 && e < 0.62) col = mixC(col, ramp[2], 0.25 + f.patch * 0.5); // forest patches
+    if (e > 0.06 && e < 0.62) col = mixC(col, ramp[2], 0.30 + Math.round(f.patch * 3) / 3 * 0.42); // forest patches, stepped
     if (isl.kind === 'volcano' && e > 0.70) col = mixC(col, hexRgb('#6e5a52'), (e - 0.70) * 1.8); // ash cap
   }
-  const diff = Math.max(0, f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2]);
-  const lit = 0.36 + 1.02 * diff;
+  const diff = f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2];
+  // three light classes only (research: value grouping beats per-face Lambert)
+  const cls = diff > 0.62 ? 0 : diff > 0.30 ? 1 : 2; // sun / half / self-shadow
+  const lit = [1.22, 0.94, 0.58][cls];
   col = [col[0] * lit, col[1] * lit, col[2] * lit];
-  col = mixC(col, SHADOW_TINT, (1 - diff) * 0.30); // cool shadow ambient
+  if (cls === 0) col = mixC(col, hexRgb('#f4c37d'), 0.16);       // warm sun wash
+  if (cls === 2) col = mixC(col, SHADOW_TINT, 0.42);              // cool sky shadow
+  if (cls === 1) col = mixC(col, hexRgb('#e8b878'), 0.07);
   f.baseCol = col;
   return cssC(mixC(col, hazeCol, hazeF));
 }
@@ -312,7 +354,7 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
     for (const p of mesh.trees) {
       const q = project(cam, p[0], p[1], p[2]);
       if (!q || q.depth < 120) continue;
-      const ts = Math.min(34, Math.max(3, 46 * q.s));
+      const ts = Math.min(44, Math.max(4, 62 * q.s));
       const litC = cssC(mixC(treeCol, hazeCol, hazeF));
       const shC = cssC(mixC(mixC(treeCol, SHADOW_TINT, 0.45), hazeCol, hazeF));
       poly(ctx, [{ x: q.x, y: q.y - ts }, { x: q.x - ts * 0.42, y: q.y }, { x: q.x, y: q.y }], litC);
@@ -366,8 +408,12 @@ function drawThermals(ctx, cam, leg, state, t) {
     if (!base || !top || base.depth > 3400) continue;
     const faint = leg.id === 3 ? 0.35 : 1;
     // cumulus cap
-    ctx.fillStyle = `rgba(255,252,244,${0.85 * faint + 0.15})`;
-    const cs = Math.min(150, th.r * top.s * 1.15);
+    const cs = Math.min(86, th.r * top.s * 0.72);
+    ctx.fillStyle = `rgba(214,196,178,${0.55 * faint + 0.1})`; // shaded underside
+    for (const [ox, oy, r] of [[0,0.16,0.92],[0.7,0.28,0.6],[-0.7,0.3,0.55]]) {
+      ctx.beginPath(); ctx.ellipse(top.x + ox * cs, top.y + oy * cs * 0.5, cs * r, cs * r * 0.34, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = `rgba(255,252,244,${0.8 * faint + 0.12})`;
     for (const [ox, oy, r] of [[0,0,1],[0.75,0.15,0.7],[-0.75,0.18,0.62],[0.2,-0.35,0.58]]) {
       ctx.beginPath(); ctx.ellipse(top.x + ox * cs, top.y + oy * cs * 0.5, cs * r, cs * r * 0.40, 0, 0, 7); ctx.fill();
     }
@@ -526,7 +572,9 @@ function drawWing(ctx, side, spread, dihedral, flap, fold, craft, f) {
     ctx.moveTo(p[0], p[1]); ctx.quadraticCurveTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2 - 10, p[2], p[3]);
     ctx.lineTo(p[4], p[5]); ctx.quadraticCurveTo((p[4] + p[6]) / 2, (p[5] + p[7]) / 2 + 8, p[6], p[7]);
     ctx.closePath();
-    ctx.fillStyle = craft.membrane; ctx.fill();
+    const wg = ctx.createLinearGradient(p[0], p[1], p[6], p[7]);
+    wg.addColorStop(0, craft.membrane); wg.addColorStop(1, '#d9c49a');
+    ctx.fillStyle = wg; ctx.fill();
     ctx.save(); ctx.clip();
     ctx.fillStyle = 'rgba(160,110,60,0.20)';
     ctx.fillRect(Math.min(p[0],p[2],p[4],p[6]), (p[1]+p[5])/2, Math.abs(p[2]-p[0])+40, 60);

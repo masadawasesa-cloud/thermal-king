@@ -4,7 +4,7 @@
 import { ISLANDS, LEGS, CRAFT, PROFILES } from './data.js';
 import { roundRect, drawAircraft } from './render.js';
 
-const INK = '#fff8e8', PANEL = 'rgba(16,34,40,0.72)', GOLD = '#ffd76e';
+const INK = '#fff8e8', PANEL = 'rgba(16,34,40,0.58)', GOLD = '#ffd76e';
 export function panel(ctx, x, y, w, h, r = 12) {
   ctx.fillStyle = PANEL; roundRect(ctx, x, y, w, h, r); ctx.fill();
   ctx.strokeStyle = 'rgba(255,215,110,0.45)'; ctx.lineWidth = 1.6;
@@ -71,12 +71,12 @@ export function drawHUD(ctx, w, h, st) {
   text(ctx, `WIND ${leg.wind.kt} kt from ${leg.wind.dir}° · track ${Math.round(f.track || f.heading)}°`,
     w - 232 * u, h - 26 * u, lab - 3, INK);
   // --- top-left: leg + objective + counters ---
-  panel(ctx, 18 * u, 14 * u, 356 * u, 108 * u);
-  text(ctx, leg.name, 34 * u, 38 * u, 19 * u, GOLD, 'left', 900);
-  text(ctx, `${leg.from} → ${leg.to} · ${leg.weather}`, 34 * u, 64 * u, lab, INK);
+  panel(ctx, 18 * u, 14 * u, 340 * u, 112 * u);
+  text(ctx, leg.name, 34 * u, 36 * u, 19 * u, GOLD, 'left', 900);
+  text(ctx, `${leg.from} → ${leg.to} · ${leg.weather}`, 34 * u, 58 * u, lab, INK);
   text(ctx, `ROUTE ${st.routeDone}/${st.routeTotal}   BONUS ${st.bonusDone}/${st.bonusTotal}   RINGS ${st.ringsDone}/32`,
-    34 * u, 92 * u, lab + 1, INK, 'left', 800);
-  text(ctx, `TIME ${fmtTime(st.elapsed)}   SCORE ${st.score}`, 34 * u, 114 * u, lab, 'rgba(255,248,232,0.85)');
+    34 * u, 82 * u, lab + 1, INK, 'left', 800);
+  text(ctx, `TIME ${fmtTime(st.elapsed)}   SCORE ${st.score}`, 34 * u, 104 * u, lab - 2, 'rgba(255,248,232,0.85)');
   // --- top-right minimap: active leg only ---
   drawMinimap(ctx, w - 268 * u, 14 * u, 250 * u, 168 * u, st);
   // --- bottom-center: slogan + wing state ---
