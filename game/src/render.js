@@ -58,7 +58,8 @@ export function drawWorld(ctx, cam, leg, state, t) {
   const sorted = [...ISLANDS].map(isl => ({
     isl, d: Math.hypot(isl.x - cam.px, isl.z - cam.pz),
   })).sort((a, b) => b.d - a.d);
-  for (const { isl, d } of sorted) if (d < 5200) drawIsland(ctx, cam, isl, d, t);
+  const hazeCol = hexRgb(sky[1]);
+  for (const { isl, d } of sorted) if (d < 5200) drawIsland(ctx, cam, isl, d, t, hazeCol);
   drawThermals(ctx, cam, leg, state, t);
   drawLandingStrip(ctx, cam, leg, t);
   drawRings(ctx, cam, state, t);
@@ -112,94 +113,232 @@ function drawSeaStreaks(ctx, cam, leg, t) {
   }
 }
 
-const KIND = {
-  volcano:{ lit:'#c98a4b', mid:'#8a5a3c', shade:'#4c3a44', veg:'#5d7a3a' },
-  spire:  { lit:'#d9b078', mid:'#a97e52', shade:'#5b4a58', veg:'#6b8a44' },
-  atoll:  { lit:'#eed9a4', mid:'#d9bd7e', shade:'#a98d5c', veg:'#4e8a5a' },
-  basalt: { lit:'#b8a88e', mid:'#77685e', shade:'#3e3a4a', veg:'#55703e' },
-  reef:   { lit:'#e8d29a', mid:'#c2a468', shade:'#8a744e', veg:'#3f7d52' },
-  green:  { lit:'#a8b96a', mid:'#6d8a44', shade:'#3d5a3a', veg:'#2f6b3a' },
-  twin:   { lit:'#cfa76a', mid:'#94744e', shade:'#50425a', veg:'#5d7a3a' },
-};
-
-
-function drawIsland(ctx, cam, isl, dist, t) {
-  const seed = hash(isl.id), cols = KIND[isl.kind];
-  const haze = Math.min(0.6, Math.max(0, (dist - 1600) / 4800));
-  ctx.save(); ctx.globalAlpha = 1 - haze * 0.65;
-  // shallows + sand as irregular rings (not circles): radius modulated by angle harmonics
-  for (const [mul, col] of [[1.45,'rgba(110,224,205,0.50)'],[1.22,'rgba(150,232,214,0.55)'],[1.06,'#ecd49e']]) {
-    const pts=[];
-    for(let i=0;i<28;i++){const a=i/28*Math.PI*2;
-      const rr=isl.r*mul*(0.86+0.16*Math.sin(a*3+seed)+0.10*Math.sin(a*5+seed*2));
-      const q=project(cam,isl.x+Math.cos(a)*rr,0,isl.z+Math.sin(a)*rr*0.92); if(q)pts.push(q);}
-    poly(ctx,pts,col);
+// ---- Islands as shaded heightfield mountains -------------------------------
+// Each island is a cached triangle mesh over an irregular coastline. Height
+// comes from gaussian summits along a spine + ridged value-noise (gullies and
+// spurs), shaped per kind. Faces are lit by their true normal against one
+// sun (upper left), coloured by elevation/slope/strata, and hazed by distance
+// so far ranges sit paler behind near ones. No single pyramid cones.
+function vhash(ix, iy, seed) {
+  let n = (ix * 374761393 + iy * 668265263 + seed * 974634211) >>> 0;
+  n = (n ^ (n >> 13)) >>> 0; n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >> 16)) >>> 0) / 4294967295;
+}
+function vnoise(x, y, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = vhash(ix, iy, seed), b = vhash(ix + 1, iy, seed);
+  const c = vhash(ix, iy + 1, seed), d = vhash(ix + 1, iy + 1, seed);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+function ridged(x, y, seed) { // 0 in gullies, 1 on sharp crests
+  let sum = 0, amp = 0.62, fr = 1;
+  for (let o = 0; o < 4; o += 1) {
+    const n = 1 - Math.abs(2 * vnoise(x * fr, y * fr, seed + o * 17) - 1);
+    sum += amp * n * n; amp *= 0.52; fr *= 2.15;
   }
-  // ridge profile: several summits along a spine, never one peak -> no pyramid
-  const spineAng = (seed % 628) / 100;
-  const sx = Math.cos(spineAng), sz = Math.sin(spineAng);
-  const summits = isl.kind==='atoll' ? 3 : 5;
-  const ridge=[];
-  for(let i=0;i<summits;i++){
-    const fr=summits===1?0:(i/(summits-1)-0.5);
-    const prof = isl.kind==='atoll' ? 0.22+0.18*Math.sin(i*2.1+seed)
-      : Math.max(0.35, 1-Math.abs(fr)*1.15) * (0.78+seeded(seed+i*7)*0.38);
-    ridge.push([isl.x+sx*fr*isl.r*1.15, isl.h*prof, isl.z+sz*fr*isl.r*1.15]);
-  }
-  // base footprint points front/back of spine
-  const N=22, base=[];
-  for(let i=0;i<N;i++){const a=i/N*Math.PI*2;
-    const rr=isl.r*(0.80+0.22*Math.sin(a*3+seed)+0.12*Math.sin(a*7+seed));
-    base.push([isl.x+Math.cos(a)*rr, isl.z+Math.sin(a)*rr*0.9, a]);}
-  // facets: each base segment to nearest ridge summit, banded strata by height
-  const bands=[[0,0.30,cols.shade],[0.30,0.55,cols.mid],[0.55,0.80,cols.lit],[0.80,1.01,cols.veg]];
-  for(let i=0;i<N;i++){
-    const [x1,z1,a1]=base[i],[x2,z2]=base[(i+1)%N];
-    // nearest summit by angle along spine
-    let best=ridge[0],bd=1e18;
-    for(const r of ridge){const d=(r[0]-x1)**2+(r[2]-z1)**2; if(d<bd){bd=d;best=r;}}
-    const sun=Math.cos(a1+2.2);
-    for(const [f0,f1] of bands){
-      const q1=project(cam,x1+(best[0]-x1)*f0,best[1]*f0,z1+(best[2]-z1)*f0);
-      const q2=project(cam,x2+(best[0]-x2)*f0,best[1]*f0,z2+(best[2]-z2)*f0);
-      const q3=project(cam,x2+(best[0]-x2)*f1,best[1]*f1,z2+(best[2]-z2)*f1);
-      const q4=project(cam,x1+(best[0]-x1)*f1,best[1]*f1,z1+(best[2]-z1)*f1);
-      if(!q1||!q2||!q3||!q4) continue;
-      let col = f1>0.8? cols.veg : (sun>0.35?cols.lit:(sun>-0.3?cols.mid:cols.shade));
-      if(f0===0.30) col = sun>0? cols.mid: cols.shade; // strata shadow band
-      poly(ctx,[q1,q2,q3,q4],col);
+  return Math.min(1, sum);
+}
+const hexRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const mixC = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+const cssC = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+const RAMPS = {};
+for (const [k, stops] of Object.entries({
+  volcano: ['#f0d9a0', '#86a84e', '#3f7038', '#96684a', '#c09a72', '#e2cdaa'],
+  spire:   ['#f0d9a0', '#92b45e', '#477a3e', '#a87f56', '#cdb088', '#ecd9b2'],
+  atoll:   ['#f2e2ae', '#7fae62', '#3f7d52', '#c2a468', '#dcc288', '#f2e2ae'],
+  basalt:  ['#e8d6a8', '#7d9a54', '#3d6038', '#6b5a4c', '#9a8874', '#c4b294'],
+  reef:    ['#f2e2ae', '#7fae62', '#3f7d52', '#c2a468', '#dcc288', '#f2e2ae'],
+  green:   ['#ecd49e', '#8ab45e', '#3d7038', '#6d8a44', '#a8b96a', '#cdd89a'],
+  twin:    ['#f0d9a0', '#86a84e', '#3f7038', '#a07a52', '#cdaa80', '#e8d4ac'],
+})) RAMPS[k] = stops.map(hexRgb);
+const SHADOW_TINT = hexRgb('#4a5570'); // cool ambient in unlit faces
+const SUN = (() => { const v = [-0.58, 0.78, -0.30]; const l = Math.hypot(...v); return v.map(x => x / l); })();
+
+function coastR(ang, seed) {
+  return 0.94 + 0.09 * Math.sin(ang * 3 + seed) + 0.055 * Math.sin(ang * 6 + seed * 1.7)
+       + 0.03 * Math.sin(ang * 11 + seed * 0.6);
+}
+function islandHeight(isl, seed, u, v) {
+  const d = Math.hypot(u, v), ang = Math.atan2(v, u);
+  const t = d / coastR(ang, seed); // 1 at the waterline
+  if (t >= 1.04) return -6;
+  const spine = (seed % 628) / 100;
+  const along = u * Math.cos(spine) + v * Math.sin(spine);
+  const across = -u * Math.sin(spine) + v * Math.cos(spine);
+  const rg = ridged(u * 2.6 + seed * 0.13, v * 2.6 - seed * 0.07, seed);
+  const rg2 = ridged(u * 5.5 - seed * 0.05, v * 5.5 + seed * 0.11, seed + 91);
+  let h;
+  if (isl.kind === 'atoll' || isl.kind === 'reef') {
+    const rim = Math.exp(-((t - 0.82) ** 2) / 0.012);
+    h = isl.h * (0.16 + 0.84 * rim) * (0.55 + 0.6 * rg);
+    h *= Math.max(0, 1 - Math.max(0, t - 0.97) * 14);
+  } else {
+    let prof;
+    if (isl.kind === 'volcano') prof = Math.pow(Math.max(0, 1 - t), 1.25);
+    else if (isl.kind === 'spire') prof = Math.pow(Math.max(0, 1 - t * t), 1.7);
+    else if (isl.kind === 'basalt') prof = Math.pow(Math.max(0, 1 - t * t), 0.75);
+    else prof = Math.pow(Math.max(0, 1 - t * t), 1.05);
+    // summits along the spine: varied height/width, saddles between them
+    let peaks = 0;
+    const nPk = isl.kind === 'twin' ? 2 : 4;
+    for (let i = 0; i < nPk; i += 1) {
+      const c = nPk === 1 ? 0 : (i / (nPk - 1) - 0.5) * 0.92;
+      const amp = isl.kind === 'twin' ? (i ? 0.82 : 1) : 0.55 + seeded(seed + i * 13) * 0.6;
+      const wid = 0.20 + seeded(seed + i * 29) * 0.16;
+      peaks = Math.max(peaks, amp * Math.exp(-(((along - c) ** 2) + across * across * 1.7) / (2 * wid * wid)));
     }
-    // cliff strata lines
-    if(dist<2800 && seeded(seed+i)>0.35){
-      ctx.strokeStyle='rgba(52,38,34,0.35)'; ctx.lineWidth=1.6;
-      for(const fr of [0.32,0.56]){
-        const q1=project(cam,x1+(best[0]-x1)*fr,best[1]*fr,z1+(best[2]-z1)*fr);
-        const q2=project(cam,x2+(best[0]-x2)*fr,best[1]*fr,z2+(best[2]-z2)*fr);
-        if(q1&&q2){ctx.beginPath();ctx.moveTo(q1.x,q1.y);ctx.lineTo(q2.x,q2.y);ctx.stroke();}
+    const rough = isl.kind === 'green' ? 0.30 : isl.kind === 'spire' ? 0.66 : 0.52;
+    h = isl.h * prof * (0.34 + 0.78 * peaks) * (1 - rough + rough * (0.35 + 0.95 * rg));
+    h += isl.h * 0.10 * prof * (rg2 - 0.45); // spur/gully detail
+    if (isl.kind === 'volcano') { // crater bowl + radial gullies on the cone
+      h -= isl.h * 0.20 * Math.exp(-(d * d) / 0.016);
+      h *= 1 - 0.16 * Math.max(0, Math.sin(ang * 13 + seed)) * t;
+    }
+    if (isl.kind === 'basalt') { // terraced strata benches
+      const step = isl.h / 7, q = h / step, fl = Math.floor(q);
+      h = (fl + Math.min(1, Math.max(0, (q - fl - 0.62) / 0.38))) * step;
+    }
+  }
+  // beach falloff into the shallows
+  if (t > 0.93) h *= Math.max(0, 1 - (t - 0.93) / 0.11);
+  return Math.max(-6, h);
+}
+const meshCache = new Map();
+function islandMesh(isl) {
+  if (meshCache.has(isl.id)) return meshCache.get(isl.id);
+  const seed = hash(isl.id), N = 38, ext = 1.16;
+  const verts = [], tris = [];
+  for (let j = 0; j <= N; j += 1) for (let i = 0; i <= N; i += 1) {
+    const u = (i / N * 2 - 1) * ext, v = (j / N * 2 - 1) * ext;
+    const hMul = isl.kind==='atoll'||isl.kind==='reef' ? 1.15 : 1.38;
+    verts.push([isl.x + u * isl.r, islandHeight(isl, seed, u, v) * hMul, isl.z + v * isl.r, u, v]);
+  }
+  const at = (i, j) => verts[j * (N + 1) + i];
+  for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) {
+    for (const tri of [[at(i, j), at(i + 1, j), at(i, j + 1)], [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]]) {
+      if (tri.every(p => p[1] <= -5.5)) continue;
+      const [a, b, c] = tri;
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const cy = (a[1] + b[1] + c[1]) / 3;
+      tris.push({ tri, n: [nx, ny, nz], elev: cy / (isl.h * 1.38), slope: 1 - ny,
+        cx: (a[0] + b[0] + c[0]) / 3, cz: (a[2] + b[2] + c[2]) / 3,
+        patch: vnoise(a[3] * 4 + seed, a[4] * 4, seed + 7) });
+    }
+  }
+  let top = verts[0]; for (const p of verts) if (p[1] > top[1]) top = p;
+  // clustered trees on gentle vegetated ground
+  const trees = [];
+  for (const p of verts) {
+    const ef = p[1] / (isl.h * 1.38);
+    if (ef > 0.07 && ef < 0.52 && vnoise(p[3] * 3.1 + seed, p[4] * 3.1, seed + 31) > 0.58
+        && seeded(seed + p[3] * 91 + p[4] * 57) > 0.30) trees.push(p);
+  }
+  const mesh = { tris, top, trees, seed };
+  meshCache.set(isl.id, mesh);
+  return mesh;
+}
+function faceColor(isl, f, hazeCol, hazeF) {
+  if (f.baseCol) return cssC(mixC(f.baseCol, hazeCol, hazeF));
+  const ramp = RAMPS[isl.kind];
+  const e = Math.min(0.999, Math.max(0, f.elev));
+  // elevation ramp, but steep faces read as bare rock/scree whatever height
+  let col;
+  if (f.slope > 0.42 && e > 0.10) {
+    col = mixC(ramp[3], ramp[4], Math.min(1, (f.slope - 0.42) * 1.8 + e * 0.35));
+    const band = Math.sin(f.elev * isl.h * 0.16 + f.patch * 2.2); // strata bands
+    col = mixC(col, band > 0 ? ramp[5] : ramp[2], 0.16);
+  } else {
+    const seg = e * (ramp.length - 1), i0 = Math.min(ramp.length - 2, Math.floor(seg));
+    col = mixC(ramp[i0], ramp[i0 + 1], seg - i0);
+    if (e > 0.06 && e < 0.62) col = mixC(col, ramp[2], 0.25 + f.patch * 0.5); // forest patches
+    if (isl.kind === 'volcano' && e > 0.70) col = mixC(col, hexRgb('#6e5a52'), (e - 0.70) * 1.8); // ash cap
+  }
+  const diff = Math.max(0, f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2]);
+  const lit = 0.36 + 1.02 * diff;
+  col = [col[0] * lit, col[1] * lit, col[2] * lit];
+  col = mixC(col, SHADOW_TINT, (1 - diff) * 0.30); // cool shadow ambient
+  f.baseCol = col;
+  return cssC(mixC(col, hazeCol, hazeF));
+}
+function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
+  const mesh = islandMesh(isl), seed = mesh.seed;
+  const hazeF = Math.min(0.72, Math.max(0, (dist - 1500) / 4200));
+  // shallows: irregular turquoise shelves + animated surf foam at the waterline
+  for (const [mul, col] of [[1.46, 'rgba(84,205,196,0.26)'], [1.26, 'rgba(120,226,210,0.34)'],
+                            [1.11, 'rgba(168,238,220,0.42)'], [1.015, '#ecd49e']]) {
+    const pts = [];
+    for (let i = 0; i < 40; i += 1) {
+      const a = i / 40 * Math.PI * 2, rr = isl.r * coastR(a, seed) * mul;
+      const q = project(cam, isl.x + Math.cos(a) * rr, 0, isl.z + Math.sin(a) * rr);
+      if (q) pts.push(q);
+    }
+    poly(ctx, pts, col);
+  }
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,252,240,0.75)'; ctx.lineWidth = 2;
+  ctx.setLineDash([9, 7]); ctx.lineDashOffset = -t * 14;
+  ctx.beginPath(); let started = false;
+  for (let i = 0; i <= 48; i += 1) {
+    const a = i / 48 * Math.PI * 2, rr = isl.r * coastR(a, seed) * 1.045;
+    const q = project(cam, isl.x + Math.cos(a) * rr, 1, isl.z + Math.sin(a) * rr);
+    if (!q) { started = false; continue; }
+    if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
+  }
+  ctx.stroke(); ctx.restore();
+  // mountain mesh, painter-sorted far -> near
+  const drawn = [];
+  for (const f of mesh.tris) {
+    const depth = (f.cx - cam.px) * cam.fx + (f.cz - cam.pz) * cam.fz;
+    if (depth < 20) continue;
+    drawn.push([depth, f]);
+  }
+  drawn.sort((a, b) => b[0] - a[0]);
+  for (const [, f] of drawn) {
+    const pts = f.tri.map(p => project(cam, p[0], Math.max(0, p[1]), p[2]));
+    if (pts.some(q => !q)) continue;
+    const fc = faceColor(isl, f, hazeCol, hazeF);
+    poly(ctx, pts, fc);
+    ctx.strokeStyle = fc; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // clustered trees, near islands only, lit/shadow split cones
+  if (dist < 2600) {
+    const treeCol = RAMPS[isl.kind][2];
+    for (const p of mesh.trees) {
+      const q = project(cam, p[0], p[1], p[2]);
+      if (!q || q.depth < 120) continue;
+      const ts = Math.min(34, Math.max(3, 46 * q.s));
+      const litC = cssC(mixC(treeCol, hazeCol, hazeF));
+      const shC = cssC(mixC(mixC(treeCol, SHADOW_TINT, 0.45), hazeCol, hazeF));
+      poly(ctx, [{ x: q.x, y: q.y - ts }, { x: q.x - ts * 0.42, y: q.y }, { x: q.x, y: q.y }], litC);
+      poly(ctx, [{ x: q.x, y: q.y - ts }, { x: q.x, y: q.y }, { x: q.x + ts * 0.42, y: q.y }], shC);
+    }
+  }
+  if (isl.kind === 'volcano') {
+    const craterY = islandHeight(isl, seed, 0, 0) * 1.38;
+    const q = project(cam, isl.x, craterY, isl.z);
+    if (q) {
+      ctx.fillStyle = '#4a3630';
+      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(4, 58 * q.s), Math.max(2, 17 * q.s), 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ff8a3d';
+      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(3, 36 * q.s), Math.max(1.5, 10 * q.s), 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffc94d';
+      ctx.beginPath(); ctx.ellipse(q.x, q.y + 2, Math.max(1.5, 16 * q.s), Math.max(1, 5 * q.s), 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(245,242,238,0.45)';
+      for (let k = 0; k < 4; k += 1) {
+        ctx.beginPath();
+        ctx.ellipse(q.x + k * 22 * q.s + Math.sin(t * 0.4 + k) * 4, q.y - (26 + k * 30) * q.s,
+          (20 + k * 13) * q.s, (12 + k * 6) * q.s, 0, 0, 7);
+        ctx.fill();
       }
     }
-    // clustered trees on lower lit slopes
-    if(sun>-0.1 && dist<2400 && seeded(seed+i*3)>0.5){
-      ctx.fillStyle=cols.veg;
-      for(let k=0;k<4;k++){const fr=0.18+seeded(seed+i*11+k)*0.4;
-        const q=project(cam,x1+(best[0]-x1)*fr,best[1]*fr,z1+(best[2]-z1)*fr);
-        if(!q)continue; const ts=Math.max(2,30*q.s);
-        ctx.beginPath();ctx.moveTo(q.x,q.y-ts);ctx.lineTo(q.x-ts*0.5,q.y);ctx.lineTo(q.x+ts*0.5,q.y);ctx.closePath();ctx.fill();}
-    }
   }
-  // ridge crest highlight
-  ctx.strokeStyle='rgba(255,240,200,0.55)'; ctx.lineWidth=2; ctx.beginPath(); let st=false;
-  for(const r of ridge){const q=project(cam,r[0],r[1],r[2]); if(!q){st=false;continue;}
-    if(!st){ctx.moveTo(q.x,q.y);st=true;}else ctx.lineTo(q.x,q.y);}
-  ctx.stroke();
-  if(isl.kind==='volcano'){
-    const top=ridge[Math.floor(ridge.length/2)], q=project(cam,top[0],top[1],top[2]);
-    if(q){ctx.fillStyle='#ff8a3d';ctx.beginPath();ctx.ellipse(q.x,q.y,Math.max(3,30*q.s),Math.max(1.5,9*q.s),0,0,7);ctx.fill();
-      ctx.fillStyle='rgba(240,238,235,0.5)';
-      for(let k=0;k<4;k++){ctx.beginPath();ctx.ellipse(q.x+k*20*q.s+Math.sin(t*0.4+k)*4,q.y-(24+k*28)*q.s,(18+k*12)*q.s,(11+k*6)*q.s,0,0,7);ctx.fill();}}
-  }
-  if(isl.id==='gullspire'||isl.id==='lanternreef') drawLighthouse(ctx,cam,isl,t);
-  ctx.restore();
+  if (isl.id === 'gullspire' || isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t);
 }
 
 function drawLighthouse(ctx, cam, isl, t) {
