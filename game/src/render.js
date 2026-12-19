@@ -133,14 +133,35 @@ function drawChannel(ctx, cam, leg) {
 }
 
 function drawSeaStreaks(ctx, cam, leg, t) {
-  ctx.strokeStyle = 'rgba(220,245,238,0.35)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 46; i += 1) {
-    const x = cam.px + (seeded(i * 7 + 1) - 0.5) * 2600;
-    const z = cam.pz - seeded(i * 13 + 2) * 2600 + 200;
+  // wind streaks: short dashes aligned with the leg wind, drifting slowly;
+  // quiet alpha so the channel reads alive, never crowded.
+  const wr = (leg.wind.dir + 180) * Math.PI / 180; // wind blows toward
+  const wx = Math.sin(wr), wz = -Math.cos(wr);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 64; i += 1) {
+    const drift = (t * 14 + seeded(i * 3) * 900) % 900;
+    const x = cam.px + (seeded(i * 7 + 1) - 0.5) * 3000 + wx * drift;
+    const z = cam.pz - seeded(i * 13 + 2) * 3000 + 250 + wz * drift;
     const p = project(cam, x, 0, z);
-    if (!p || p.y > cam.h) continue;
-    const len = 26 * p.s + 4;
-    ctx.beginPath(); ctx.moveTo(p.x - len / 2, p.y); ctx.lineTo(p.x + len / 2, p.y - len * 0.06); ctx.stroke();
+    const q = project(cam, x + wx * 46, 0, z + wz * 46);
+    if (!p || !q || p.y > cam.h || p.y < cam.horizon + 4) continue;
+    ctx.strokeStyle = `rgba(215,244,236,${0.16 + seeded(i * 5) * 0.20})`;
+    ctx.lineWidth = Math.max(1, 2.2 * p.s);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+  }
+  // sun glitter: broken bright dashes in a widening path under the sun
+  // (upper left), denser/brighter near horizon, sparse near camera.
+  for (let i = 0; i < 90; i += 1) {
+    const fr = seeded(i * 17 + 4);                       // 0 horizon -> 1 near
+    const y = cam.horizon + 6 + Math.pow(fr, 1.6) * (cam.h - cam.horizon) * 0.82;
+    const spread = cam.w * (0.035 + fr * 0.16);
+    const x = cam.w * 0.20 + (seeded(i * 23 + 8) - 0.5) * 2 * spread
+            + Math.sin(t * 1.3 + i * 2.7) * 6;
+    const len = 7 + fr * 34 * (0.5 + seeded(i * 29));
+    const tw = 0.5 + 0.5 * Math.sin(t * 2.6 + i * 1.93);
+    ctx.strokeStyle = `rgba(255,226,160,${(0.16 + 0.38 * tw) * (1 - fr * 0.40)})`;
+    ctx.lineWidth = 1 + fr * 2.2;
+    ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.lineTo(x + len / 2, y); ctx.stroke();
   }
 }
 
@@ -249,14 +270,14 @@ function islandHeight(isl, seed, u, v) {
     const nPk = isl.kind === 'twin' ? 2 : 4;
     for (let i = 0; i < nPk; i += 1) {
       const c = nPk === 1 ? 0 : (i / (nPk - 1) - 0.5) * 0.92;
-      const amp = isl.kind === 'twin' ? (i ? 0.82 : 1) : 0.55 + seeded(seed + i * 13) * 0.6;
+      const amp = isl.kind === 'twin' ? (i ? 0.82 : 1) : 0.72 + seeded(seed + i * 13) * 0.55;
       const wid = 0.20 + seeded(seed + i * 29) * 0.16;
       peaks = Math.max(peaks, amp * Math.exp(-(((along - c) ** 2) + across * across * 1.7) / (2 * wid * wid)));
     }
     const rough = isl.kind === 'green' ? 0.30 : isl.kind === 'spire' ? 0.66 : 0.52;
     h = isl.h * prof * (0.34 + 0.78 * peaks) * (1 - rough + rough * (0.35 + 0.95 * rg));
     h += isl.h * 0.10 * prof * (rg2 - 0.45); // spur/gully detail
-    h *= 0.82 + 0.42 * Math.pow(rg, 2.2); // sharp crests, carved gullies between
+    h *= 0.76 + 0.58 * Math.pow(rg, 2.2); // sharp crests, carved gullies between
     if (isl.kind === 'basalt') { // terraced strata benches
       const step = isl.h / 7, q = h / step, fl = Math.floor(q);
       h = (fl + Math.min(1, Math.max(0, (q - fl - 0.62) / 0.38))) * step;
@@ -371,7 +392,7 @@ function faceColor(isl, f, hazeCol, hazeF) {
   const diff = f.n[0] * SUN[0] + f.n[1] * SUN[1] + f.n[2] * SUN[2];
   // three light classes only (research: value grouping beats per-face Lambert)
   const cls = diff > 0.62 ? 0 : diff > 0.30 ? 1 : 2; // sun / half / self-shadow
-  const lit = [1.22, 0.94, 0.58][cls];
+  const lit = [1.24, 0.93, 0.52][cls];
   col = [col[0] * lit, col[1] * lit, col[2] * lit];
   if (cls === 0) col = mixC(col, hexRgb('#f4c37d'), 0.16);       // warm sun wash
   if (cls === 2) col = mixC(col, SHADOW_TINT, 0.42);              // cool sky shadow
@@ -529,15 +550,33 @@ function drawThermals(ctx, cam, leg, state, t) {
     const base = project(cam, cx, 0, cz), top = project(cam, cx, 560, cz);
     if (!base || !top || base.depth > 3400) continue;
     const faint = leg.id === 3 ? 0.35 : 1;
-    // cumulus cap
-    const cs = Math.min(86, th.r * top.s * 0.72);
-    ctx.fillStyle = `rgba(214,196,178,${0.55 * faint + 0.1})`; // shaded underside
-    for (const [ox, oy, r] of [[0,0.16,0.92],[0.7,0.28,0.6],[-0.7,0.3,0.55]]) {
-      ctx.beginPath(); ctx.ellipse(top.x + ox * cs, top.y + oy * cs * 0.5, cs * r, cs * r * 0.34, 0, 0, 7); ctx.fill();
+    // cumulus cap: cluster of domes with broken edges, flat shaded base.
+    // Never one smooth ellipse — that reads as a white plate.
+    const cs = Math.min(78, th.r * top.s * 0.66);
+    const puffs = [[-0.78,0.10,0.42],[-0.45,-0.08,0.58],[-0.08,-0.30,0.72],[0.34,-0.16,0.62],
+                   [0.72,0.02,0.46],[0.98,0.18,0.30],[-1.02,0.24,0.28],[0.10,-0.52,0.46]];
+    // shaded underside first, slightly lower and wider
+    ctx.fillStyle = `rgba(186,168,164,${0.50 * faint + 0.06})`;
+    for (const [ox, oy, r] of puffs) {
+      ctx.beginPath();
+      ctx.ellipse(top.x + ox * cs, top.y + (oy + 0.26) * cs * 0.55, cs * r, cs * r * 0.44, 0, 0, 7);
+      ctx.fill();
     }
-    ctx.fillStyle = `rgba(255,252,244,${0.8 * faint + 0.12})`;
-    for (const [ox, oy, r] of [[0,0,1],[0.75,0.15,0.7],[-0.75,0.18,0.62],[0.2,-0.35,0.58]]) {
-      ctx.beginPath(); ctx.ellipse(top.x + ox * cs, top.y + oy * cs * 0.5, cs * r, cs * r * 0.40, 0, 0, 7); ctx.fill();
+    // warm-lit domes on top, each puff its own circle so edges break up
+    for (const [ox, oy, r] of puffs) {
+      const px = top.x + ox * cs, py = top.y + oy * cs * 0.55, pr = cs * r;
+      const cg = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.4, pr * 0.1, px, py, pr);
+      cg.addColorStop(0, `rgba(255,248,234,${0.90 * faint + 0.08})`);
+      cg.addColorStop(0.75, `rgba(251,238,220,${0.88 * faint + 0.08})`);
+      cg.addColorStop(1, `rgba(238,222,202,${0.84 * faint + 0.08})`);
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.80, 0, 0, 7); ctx.fill();
+    }
+    // soft warm shadow tucked under the domes, broken into two lobes
+    ctx.fillStyle = `rgba(172,152,150,${0.34 * faint + 0.05})`;
+    for (const [ox, rr] of [[-0.42, 0.52], [0.38, 0.46]]) {
+      ctx.beginPath();
+      ctx.ellipse(top.x + ox * cs, top.y + cs * 0.30, cs * rr, cs * 0.13, 0, 0, 7); ctx.fill();
     }
     // ribbon spiral
     ctx.save(); ctx.globalAlpha = 0.75 * faint;
@@ -592,13 +631,14 @@ const RING_COLORS = { speed:'#ffb03a', thermal:'#ffd76e', approach:'#7fe0c3' };
 function drawRings(ctx, cam, state, t) {
   const rings = state.rings
     .map(r => ({ r, p: project(cam, r.x, r.alt, r.z) }))
-    .filter(o => o.p && o.p.depth > 60 && !o.r.passed && o.p.depth < (o.r.mandatory ? 1250 : 520))
-    .sort((a,b)=>((b.r===state.nextRing)-(a.r===state.nextRing))||a.p.depth-b.p.depth).slice(0,4).sort((a,b)=>b.p.depth-a.p.depth);
+    .filter(o => o.p && o.p.depth > 60 && !o.r.passed && o.p.depth < (o.r.mandatory ? 1100 : 430))
+    .sort((a,b)=>((b.r===state.nextRing)-(a.r===state.nextRing))||a.p.depth-b.p.depth).slice(0,3).sort((a,b)=>b.p.depth-a.p.depth);
   for (const { r, p } of rings) {
     const active = state.nextRing === r;
     const rad = Math.min(96, Math.max(3, r.radius * p.s));
-    if (r.passed) { ctx.globalAlpha = 0.25; }
-    else if (!active && !r.mandatory) { ctx.globalAlpha = 0.32; }
+    if (r.passed) { ctx.globalAlpha = 0.18; }
+    else if (!active && !r.mandatory) { ctx.globalAlpha = 0.16; }
+    else if (!active) { ctx.globalAlpha = 0.34; }
     else ctx.globalAlpha = 1;
     if (active) { // light pillar so the one target reads at a glance
       const grad = ctx.createLinearGradient(0, p.y - rad * 4.4, 0, p.y + rad);
@@ -607,14 +647,16 @@ function drawRings(ctx, cam, state, t) {
       ctx.fillStyle = grad;
       ctx.fillRect(p.x - rad * 0.16, p.y - rad * 4.4, rad * 0.32, rad * 5.4);
     }
-    ctx.lineWidth = Math.max(2, rad * (active ? 0.17 : 0.13));
+    ctx.lineWidth = Math.max(1.4, rad * (active ? 0.17 : 0.07));
     ctx.strokeStyle = r.passed ? '#9db8a8' : RING_COLORS[r.category];
     if (!r.mandatory && !r.passed) ctx.setLineDash([rad * 0.34, rad * 0.22]); // optional = dashed
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rad, rad * 0.92, 0, 0, 7); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.lineWidth = Math.max(1.2, rad * 0.05); ctx.strokeStyle = 'rgba(255,250,235,0.9)';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, rad * 0.86, rad * 0.79, 0, 0, 7); ctx.stroke();
-    if (rad > 16 && rad < 95 && !r.passed) drawRingGlyph(ctx, r.category, p.x, p.y, rad);
+    if (active) { // inner highlight only on the one dominant target
+      ctx.lineWidth = Math.max(1.2, rad * 0.05); ctx.strokeStyle = 'rgba(255,250,235,0.9)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rad * 0.86, rad * 0.79, 0, 0, 7); ctx.stroke();
+    }
+    if (active && rad > 16 && rad < 95 && !r.passed) drawRingGlyph(ctx, r.category, p.x, p.y, rad);
     if (active && rad > 10) {
       const pulse = 1 + Math.sin(t * 4) * 0.05;
       ctx.strokeStyle = 'rgba(255,243,214,0.8)'; ctx.lineWidth = 2;
@@ -686,7 +728,7 @@ export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
   // tail first (nearest camera, low in frame), then wings, then fuselage
   drawTail(ctx, craft, f);
   for (const side of [-1, 1]) drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t);
-  ctx.save(); ctx.scale(0.80, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
+  ctx.save(); ctx.scale(0.68, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
   drawRigging(ctx, span, hingeY, tipY, craft);
   ctx.restore();
   if (f.wing === 'fold' || f.speed > 66) drawSpeedLines(ctx, w, h, f, t);
@@ -788,7 +830,7 @@ function drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t) {
 
 function drawTail(ctx, craft, f) {
   // horizontal stabilizer + elevator on the slim tail post (nearest camera)
-  const ty = 104, half = 86;
+  const ty = 122, half = 82;
   ctx.beginPath();
   ctx.moveTo(-half, ty - 6);
   ctx.quadraticCurveTo(0, ty - 22, half, ty - 6);
@@ -874,38 +916,43 @@ function drawFuselage(ctx, craft, f, t) {
 
   // open cockpit: rim, pilot from behind-above, arms to stick, scarf streaming
   ctx.fillStyle = '#241708';
-  ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -38, 30, 24, 0, 0, 7); ctx.fill();
   ctx.strokeStyle = '#8a6424'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.stroke();
-  ctx.fillStyle = '#2e7d8c'; // jacket back/shoulders
-  ctx.beginPath(); ctx.ellipse(0, -36, 25, 20, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#5e3a1e'; ctx.lineWidth = 7; ctx.lineCap = 'round'; // arms forward
+  ctx.beginPath(); ctx.ellipse(0, -38, 30, 24, 0, 0, 7); ctx.stroke();
+  // jacket back/shoulders: wide, saturated teal, warm rim on the sun side —
+  // the human must read at thumbnail against the dark fuselage
+  ctx.fillStyle = '#177e8f';
+  ctx.beginPath(); ctx.ellipse(0, -33, 31, 24, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,205,130,0.85)'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.ellipse(0, -33, 31, 24, 0, Math.PI * 0.95, Math.PI * 1.62); ctx.stroke();
+  ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 9; // arms forward to the stick
   for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(side * 16, -38);
-    ctx.quadraticCurveTo(side * 22, -52, side * 9, -62); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(side * 20, -36);
+    ctx.quadraticCurveTo(side * 27, -52, side * 10, -64); ctx.stroke();
   }
-  ctx.fillStyle = '#e8c898'; // pale leather helmet, reads against dark fuselage
-  ctx.beginPath(); ctx.arc(0, -62, 16.5, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#4c3018'; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(0, -78); ctx.quadraticCurveTo(2, -62, 0, -47); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-16, -64); ctx.quadraticCurveTo(0, -57, 16, -64); ctx.stroke();
+  ctx.fillStyle = '#e3b878'; // warm leather helmet, big, reads at thumbnail
+  ctx.beginPath(); ctx.arc(0, -63, 18.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,36,18,0.9)'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.arc(0, -63, 18.5, 0, 7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(76,48,24,0.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-18, -66); ctx.quadraticCurveTo(0, -58, 18, -66); ctx.stroke();
   ctx.fillStyle = '#c9973f'; // goggle strap buckle at back of helmet
-  ctx.fillRect(-4, -66, 8, 5);
-  ctx.strokeStyle = '#c94f38'; ctx.lineWidth = 4; // scarf streaming in slipstream
+  ctx.fillRect(-5, -70, 10, 6);
+  ctx.strokeStyle = '#e2543a'; ctx.lineWidth = 6; // scarf streaming in slipstream
   ctx.beginPath(); ctx.moveTo(10, -42);
   ctx.bezierCurveTo(26, -40 + Math.sin(t * 7) * 4, 38, -26 + Math.sin(t * 7 + 1) * 6, 52, -14 + Math.sin(t * 7 + 2) * 7);
   ctx.stroke();
 
   // pedal crank + legs working, visible below wing trailing edge
   const crank = f.wing === 'pedal' ? f.flapPhase * Math.PI * 2 : 0.6;
-  ctx.strokeStyle = '#2c2014'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+  ctx.strokeStyle = '#24303a'; ctx.lineWidth = 8; ctx.lineCap = 'round'; // trouser legs pedalling
   for (const side of [-1, 1]) {
-    const px = side * 19, py = 26 + Math.sin(crank + (side > 0 ? 0 : Math.PI)) * 12;
-    ctx.beginPath(); ctx.moveTo(side * 13, -16); ctx.quadraticCurveTo(side * 24, 4, px, py); ctx.stroke();
-    ctx.fillStyle = '#1e150c'; ctx.fillRect(px - 9, py - 3.5, 18, 7);
+    const px = side * 22, py = 28 + Math.sin(crank + (side > 0 ? 0 : Math.PI)) * 14;
+    ctx.beginPath(); ctx.moveTo(side * 15, -14); ctx.quadraticCurveTo(side * 28, 6, px, py); ctx.stroke();
+    ctx.fillStyle = '#14100a'; ctx.fillRect(px - 11, py - 4.5, 22, 9); // boot on pedal
   }
-  ctx.fillStyle = '#d9a84a'; ctx.strokeStyle = '#6e4f1c'; ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.arc(0, 26, 7, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#d9a84a'; ctx.strokeStyle = '#6e4f1c'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(0, 28, 8.5, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.arc(-3, 23, 2.6, 0, 7); ctx.fill();
 
   // vertical fin + rudder standing upright over the tail post (rear view:

@@ -4,10 +4,10 @@
 import { ISLANDS, LEGS, CRAFT, PROFILES } from './data.js';
 import { roundRect, drawAircraft } from './render.js';
 
-const INK = '#fff8e8', PANEL = 'rgba(16,34,40,0.58)', GOLD = '#ffd76e';
+const INK = '#fff8e8', PANEL = 'rgba(8,24,29,0.63)', GOLD = '#ffd76e';
 export function panel(ctx, x, y, w, h, r = 12) {
   ctx.fillStyle = PANEL; roundRect(ctx, x, y, w, h, r); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,215,110,0.45)'; ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(255,215,110,0.26)'; ctx.lineWidth = 1.2;
   roundRect(ctx, x, y, w, h, r); ctx.stroke();
 }
 export function text(ctx, s, x, y, size, color = INK, align = 'left', weight = 700) {
@@ -26,77 +26,77 @@ export function drawHUD(ctx, w, h, st) {
   const u = Math.min(w / 1280, h / 800) || 1;         // layout unit
   const big = Math.max(22, 44 * u), lab = Math.max(11, 17 * u);
   // --- compass tape, top center ---
-  const cw = 380 * u, cx = w / 2;
-  panel(ctx, cx - cw / 2, 14 * u, cw, 52 * u);
-  ctx.save(); ctx.beginPath(); ctx.rect(cx - cw / 2 + 6, 14 * u, cw - 12, 52 * u); ctx.clip();
+  const cw = 332 * u, cx = w / 2;
+  panel(ctx, cx - cw / 2, 12 * u, cw, 44 * u);
+  ctx.save(); ctx.beginPath(); ctx.rect(cx - cw / 2 + 6, 12 * u, cw - 12, 44 * u); ctx.clip();
   for (let d = -60; d <= 60; d += 15) {
     const hdg = ((Math.round(f.heading / 15) * 15 + d) % 360 + 360) % 360;
     const x = cx + (hdg - f.heading + (hdg - f.heading > 180 ? -360 : hdg - f.heading < -180 ? 360 : 0)) * 2.6 * u;
     const major = hdg % 45 === 0;
     text(ctx, major ? compassName(hdg) : String(hdg).padStart(3, '0'),
-      x, 34 * u, major ? 24 * u : 15 * u, major ? GOLD : 'rgba(255,248,232,0.75)', 'center');
+      x, 30 * u, major ? 22 * u : 14 * u, major ? GOLD : 'rgba(255,248,232,0.75)', 'center');
     ctx.fillStyle = 'rgba(255,248,232,0.6)';
-    ctx.fillRect(x - 1, 52 * u, 2, major ? 9 * u : 5 * u);
+    ctx.fillRect(x - 1, 44 * u, 2, major ? 8 * u : 4 * u);
   }
   ctx.restore();
   ctx.fillStyle = '#ff8a3d';
   ctx.beginPath(); ctx.moveTo(cx - 7 * u, 12 * u); ctx.lineTo(cx + 7 * u, 12 * u);
   ctx.lineTo(cx, 24 * u); ctx.closePath(); ctx.fill();
   text(ctx, `HDG ${String(Math.round(f.heading)).padStart(3, '0')}° ${compassName(f.heading)}`,
-    cx, 84 * u, 21 * u, INK, 'center', 800);
+    cx, 72 * u, 18 * u, INK, 'center', 800);
   // --- left: airspeed + altitude, the big pair ---
-  panel(ctx, 18 * u, h - 196 * u, 232 * u, 178 * u);
-  text(ctx, 'AIRSPEED', 36 * u, h - 168 * u, lab, GOLD);
-  text(ctx, `${Math.round(f.speed)}`, 36 * u, h - 128 * u, big * 1.25, INK, 'left', 900);
-  text(ctx, 'km/h', 150 * u, h - 118 * u, lab + 3, INK);
-  bar(ctx, 36 * u, h - 98 * u, 196 * u, 10 * u, f.speed / 110,
+  panel(ctx, 16 * u, h - 164 * u, 198 * u, 148 * u);
+  text(ctx, 'AIRSPEED', 32 * u, h - 142 * u, lab - 2, GOLD);
+  text(ctx, `${Math.round(f.speed)}`, 32 * u, h - 108 * u, big * 1.18, INK, 'left', 900);
+  text(ctx, 'km/h', 128 * u, h - 99 * u, lab + 1, INK);
+  bar(ctx, 32 * u, h - 82 * u, 166 * u, 8 * u, f.speed / 110,
     f.speed > f.profile.vne ? '#ff5a4d' : '#7fe0c3');
-  text(ctx, `stall ${Math.round(st.stall)} · VNE ${f.profile.vne}`, 36 * u, h - 82 * u, lab - 2, 'rgba(255,248,232,0.8)');
-  text(ctx, 'ALTITUDE', 36 * u, h - 62 * u, lab, GOLD);
-  text(ctx, `${Math.max(0, Math.round(f.alt))} m`, 36 * u, h - 34 * u, big * 0.82, INK, 'left', 900);
+  text(ctx, `stall ${Math.round(st.stall)} · VNE ${f.profile.vne}`, 32 * u, h - 68 * u, lab - 3, 'rgba(255,248,232,0.85)');
+  text(ctx, 'ALTITUDE', 32 * u, h - 50 * u, lab - 2, GOLD);
+  text(ctx, `${Math.max(0, Math.round(f.alt))} m`, 32 * u, h - 27 * u, big * 0.72, INK, 'left', 900);
   // --- right: vario, airframe, wind ---
-  panel(ctx, w - 250 * u, h - 196 * u, 232 * u, 178 * u);
-  text(ctx, 'VARIO (netto)', w - 232 * u, h - 168 * u, lab, GOLD);
+  panel(ctx, w - 214 * u, h - 164 * u, 198 * u, 148 * u);
+  text(ctx, 'VARIO (netto)', w - 198 * u, h - 142 * u, lab - 2, GOLD);
   const vCol = f.vario > 0.2 ? '#5aff8a' : (f.vario < -2 ? '#ff8a7a' : INK);
-  text(ctx, `${f.vario >= 0 ? '+' : ''}${f.vario.toFixed(1)} m/s`, w - 232 * u, h - 134 * u, big * 0.86, vCol, 'left', 900);
-  varioBar(ctx, w - 232 * u, h - 110 * u, 196 * u, 12 * u, f.vario);
+  text(ctx, `${f.vario >= 0 ? '+' : ''}${f.vario.toFixed(1)} m/s`, w - 198 * u, h - 112 * u, big * 0.80, vCol, 'left', 900);
+  varioBar(ctx, w - 198 * u, h - 90 * u, 166 * u, 10 * u, f.vario);
   text(ctx, f.inThermal > 0.45 ? '▲ THERMAL CORE'
     : f.inThermal > 0.12 ? '▲ thermal edge — tighten circle'
-    : 'sinking — find rising air', w - 232 * u, h - 90 * u, lab - 2,
+    : 'sinking — find rising air', w - 198 * u, h - 74 * u, lab - 3,
     f.inThermal > 0.12 ? '#5aff8a' : 'rgba(255,248,232,0.8)');
-  text(ctx, `AIRFRAME ${Math.round(f.condition)}%`, w - 232 * u, h - 62 * u, lab,
+  text(ctx, `AIRFRAME ${Math.round(f.condition)}%`, w - 198 * u, h - 54 * u, lab - 2,
     f.condition < 55 ? '#ff8a7a' : GOLD);
-  bar(ctx, w - 232 * u, h - 46 * u, 196 * u, 10 * u, f.condition / 100,
+  bar(ctx, w - 198 * u, h - 40 * u, 166 * u, 8 * u, f.condition / 100,
     f.condition < 55 ? '#ff5a4d' : '#ffd76e');
   text(ctx, `WIND ${leg.wind.kt} kt from ${leg.wind.dir}° · track ${Math.round(f.track || f.heading)}°`,
-    w - 232 * u, h - 26 * u, lab - 3, INK);
+    w - 198 * u, h - 24 * u, lab - 4, INK);
   // --- top-left: leg + objective + counters ---
-  panel(ctx, 18 * u, 14 * u, 340 * u, 112 * u);
-  text(ctx, leg.name, 34 * u, 36 * u, 19 * u, GOLD, 'left', 900);
-  text(ctx, `${leg.from} → ${leg.to} · ${leg.weather}`, 34 * u, 58 * u, lab, INK);
-  text(ctx, `ROUTE ${st.routeDone}/${st.routeTotal}   BONUS ${st.bonusDone}/${st.bonusTotal}   RINGS ${st.ringsDone}/32`,
-    34 * u, 82 * u, lab + 1, INK, 'left', 800);
-  text(ctx, `TIME ${fmtTime(st.elapsed)}   SCORE ${st.score}`, 34 * u, 104 * u, lab - 2, 'rgba(255,248,232,0.85)');
+  panel(ctx, 16 * u, 12 * u, 318 * u, 92 * u);
+  text(ctx, leg.name, 30 * u, 30 * u, 17.5 * u, GOLD, 'left', 900);
+  text(ctx, `${leg.from} → ${leg.to} · ${leg.weather}`, 30 * u, 50 * u, lab - 3, INK);
+  text(ctx, `ROUTE ${st.routeDone}/${st.routeTotal}  BONUS ${st.bonusDone}/${st.bonusTotal}  RINGS ${st.ringsDone}/32`,
+    30 * u, 69 * u, lab - 1.5, INK, 'left', 800);
+  text(ctx, `TIME ${fmtTime(st.elapsed)}   SCORE ${st.score}`, 30 * u, 88 * u, lab - 3, 'rgba(255,248,232,0.85)');
   // --- top-right minimap: active leg only ---
-  drawMinimap(ctx, w - 268 * u, 14 * u, 250 * u, 168 * u, st);
+  drawMinimap(ctx, w - 240 * u, 12 * u, 224 * u, 140 * u, st);
   // --- bottom-center: slogan + wing state ---
-  panel(ctx, cx - 300 * u, h - 52 * u, 600 * u, 40 * u, 20 * u);
-  text(ctx, 'DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT', cx - 282 * u, h - 32 * u, 16.5 * u, GOLD, 'left', 900);
+  panel(ctx, cx - 288 * u, h - 46 * u, 576 * u, 34 * u, 17 * u);
+  text(ctx, 'DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT', cx - 270 * u, h - 29 * u, 14.5 * u, GOLD, 'left', 900);
   const wingLabel = { spread:'WING: SPREAD', pedal:'WING: PEDAL', fold:'WING: FOLD' }[f.wing];
-  text(ctx, wingLabel, cx + 282 * u, h - 32 * u, 16.5 * u,
+  text(ctx, wingLabel, cx + 270 * u, h - 29 * u, 14.5 * u,
     f.wing === 'pedal' ? '#5aff8a' : INK, 'right', 900);
   // --- next ring callout, right of center, clear of the aircraft ---
   if (st.nextRing) {
     const r = st.nextRing;
     const d = Math.round(Math.hypot(r.x - f.x, r.z - f.z, r.alt - f.alt));
-    panel(ctx, w - 250 * u, 196 * u, 232 * u, 74 * u);
+    panel(ctx, w - 240 * u, 160 * u, 224 * u, 50 * u);
     text(ctx, `NEXT ${r.mandatory ? 'ROUTE' : 'BONUS'} · ${r.category.toUpperCase()}`,
-      w - 232 * u, 218 * u, lab - 1, GOLD);
-    text(ctx, `◎ ${r.name} ${d}m`, w - 232 * u, 246 * u, lab + 1, INK, 'left', 800);
+      w - 226 * u, 174 * u, lab - 3, GOLD);
+    text(ctx, `◎ ${r.name} ${d}m`, w - 226 * u, 195 * u, lab, INK, 'left', 800);
   } else if (st.phase === 'approach') {
-    panel(ctx, w - 250 * u, 196 * u, 232 * u, 74 * u);
-    text(ctx, 'LANDING', w - 232 * u, 218 * u, lab, GOLD);
-    text(ctx, `▦ ${leg.landing.name}`, w - 232 * u, 246 * u, lab + 2, INK, 'left', 800);
+    panel(ctx, w - 240 * u, 160 * u, 224 * u, 50 * u);
+    text(ctx, 'LANDING', w - 226 * u, 174 * u, lab - 2, GOLD);
+    text(ctx, `▦ ${leg.landing.name}`, w - 226 * u, 195 * u, lab, INK, 'left', 800);
   }
   // --- warnings + onboarding prompt ---
   if (f.stalled) banner(ctx, w, h, 'STALL — NOSE DOWN, GAIN SPEED', '#ff5a4d', u);
