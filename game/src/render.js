@@ -110,14 +110,24 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
   // one soft mass: 9-point blob, corners smoothed, radius jitter keeps a
   // faint facet break so it still belongs to the faceted world
   const blob = (bx, by, rx, ry, so, fill) => {
-    const n = 9, pts = [];
+    const n = 14, pts = [];
     for (let k = 0; k < n; k++) {
       const a = k / n * Math.PI * 2;
-      const rr = 0.80 + seeded(seed + so + k * 3) * 0.36;
+      const rr = 0.92 + seeded(seed + so + k * 3) * 0.16; // halus lagi (Denny 21:06)
       pts.push([cx + (bx + Math.cos(a) * rx * rr) * cs,
                 cy + (by + Math.sin(a) * ry * rr) * flat * cs]);
     }
-    ctx.fillStyle = fill;
+    const m = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(fill);
+    if (m) {
+      const gx = cx + (bx - rx * 0.35) * cs, gy = cy + (by - ry * 0.45) * flat * cs;
+      const gr = Math.max(rx, ry) * cs * 1.55;
+      const g = ctx.createRadialGradient(gx, gy, gr * 0.08, gx, gy, gr);
+      const L = c => Math.min(255, +c + 22), a = +m[4];
+      g.addColorStop(0, `rgba(${L(m[1])},${L(m[2])},${L(m[3])},${a})`);
+      g.addColorStop(0.62, fill);
+      g.addColorStop(1, `rgba(${m[1]},${m[2]},${m[3]},${a * 0.55})`);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = fill;
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
       const p = pts[k], q = pts[(k + 1) % n];
@@ -134,11 +144,11 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
   const wisps = [[-1.28,0.10,0.30,0.09],[1.30,-0.06,0.28,0.08],[-1.08,-0.42,0.24,0.08],
                  [1.12,-0.48,0.22,0.07],[-0.55,0.52,0.30,0.08],[0.45,0.54,0.26,0.07]];
   wisps.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(i), y, rx, ry, 300+i*17, `rgba(246,226,200,${alpha*0.30})`));
+    blob(x+jit(i), y, rx, ry, 300+i*17, `rgba(246,226,200,${alpha*0.16})`));
   // cool base masses (underside), light mauve-grey — never dark rock grey
   const base = [[-0.62,0.20,0.56,0.30],[0.00,0.27,0.64,0.32],[0.62,0.18,0.53,0.28]];
   base.forEach(([x,y,rx,ry],i)=>
-    blob(x+jit(10+i), y, rx, ry, 100+i*23, `rgba(197,172,175,${alpha*0.92})`));
+    blob(x+jit(10+i), y, rx, ry, 100+i*23, `rgba(210,188,190,${alpha*0.72})`));
   // mid masses, warm cream, low contrast between neighbours
   const mid = [[-0.74,-0.04,0.52,0.36],[-0.26,-0.12,0.60,0.43],
                [0.30,-0.10,0.57,0.41],[0.79,-0.05,0.46,0.34]];
@@ -153,27 +163,10 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
   const crown = [[-0.24,-0.74,0.43,0.36],[0.27,-0.68,0.38,0.32]];
   crown.forEach(([x,y,rx,ry],i)=>
     blob(x+jit(40+i), y, rx, ry, 250+i*23, `rgba(255,247,224,${alpha})`));
-  // a few LARGE translucent facet planes over the masses — painterly
-  // language of the islands without the small-plate mosaic
-  const planes = [
-    [[-0.95,-0.55],[-0.15,-0.95],[0.25,-0.45],[-0.45,-0.15]], 'rgba(255,240,205,',
-    [[0.15,-0.90],[0.95,-0.55],[1.05,0.05],[0.35,-0.20]], 'rgba(238,208,182,',
-    [[-1.05,0.05],[-0.35,-0.25],[0.05,0.30],[-0.70,0.42]], 'rgba(226,196,180,',
-    [[0.30,-0.25],[1.05,0.02],[0.75,0.40],[0.10,0.32]], 'rgba(200,176,178,',
-  ];
-  for (let i = 0; i < planes.length; i += 2) {
-    ctx.fillStyle = planes[i + 1] + (alpha * 0.27) + ')';
-    ctx.beginPath();
-    planes[i].forEach(([x,y],k)=>{
-      const px = cx + x * cs, py = cy + y * flat * cs;
-      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-    });
-    ctx.closePath(); ctx.fill();
-  }
   // soft warm highlight caps on crown/upper masses, offset toward sun
   [...crown, ...upper].forEach(([x,y,rx,ry],i)=>
     blob(x-0.10, y-0.12, rx*0.55, ry*0.50, 400+i*19,
-         `rgba(255,250,232,${alpha*0.75})`));
+         `rgba(255,250,232,${alpha*0.55})`));
 }
 
 function drawClouds(ctx, cam, t) {
@@ -548,79 +541,96 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
         const pp = surf(su + Math.cos(az) * dd / 1.12, sv + Math.sin(az) * dd / 0.88);
         if (pp) flowPts.push(pp);
       }
-      // lava flow: crust plates widening downhill, molten facet seams
-      for (let k = 0; k < flowPts.length - 1; k += 1) {
-        const a = flowPts[k], b = flowPts[k + 1];
-        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len, ny = dx / len;
-        const wdt = Math.max(1.1, (2.2 + k * 0.55) * qc.s * 2.2) * (0.8 + seeded(seed + k * 7) * 0.5);
-        const plate = (mul, col) => {
-          ctx.fillStyle = col; ctx.beginPath();
-          ctx.moveTo(a.x + nx * wdt * mul, a.y - 1 + ny * wdt * mul);
-          ctx.lineTo(b.x + nx * wdt * 1.15 * mul, b.y - 1 + ny * wdt * 1.15 * mul);
-          ctx.lineTo(b.x - nx * wdt * 0.85 * mul, b.y - 1 - ny * wdt * 0.85 * mul);
-          ctx.lineTo(a.x - nx * wdt * 0.9 * mul, a.y - 1 - ny * wdt * 0.9 * mul);
-          ctx.closePath(); ctx.fill();
-        };
-        plate(1, k % 3 ? 'rgba(52,38,34,0.92)' : 'rgba(74,50,40,0.92)');       // dark crust
-        plate(0.55, k % 2 ? 'rgba(214,84,28,0.95)' : 'rgba(232,93,30,0.95)'); // molten
-        if (k % 2 === 0) plate(0.22, 'rgba(255,196,77,0.95)');                  // hottest seam
-      }
-      // crater rim: ring of basalt facets, sunlit left / shadow right
+      // lava flow: smooth molten ribbon (Denny 21:06 "halus lagi. Larva
+      // woy") — round-capped strokes layered crust -> molten -> hot core,
+      // widening downhill, soft glow; no angular plates.
+      const ribbon = (mul, col, glow) => {
+        ctx.save();
+        ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        if (glow) { ctx.shadowColor = 'rgba(255,120,30,0.85)'; ctx.shadowBlur = 9 * qc.s * 2.2; }
+        for (let k = 0; k < flowPts.length - 1; k += 1) {
+          const a = flowPts[k], b = flowPts[k + 1];
+          ctx.lineWidth = Math.max(0.8, (2.0 + k * 0.62) * qc.s * 2.2) * mul;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y - 1);
+          const c = flowPts[Math.min(k + 2, flowPts.length - 1)];
+          ctx.quadraticCurveTo(b.x, b.y - 1, (b.x + c.x) / 2, (b.y + c.y) / 2 - 1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+      ribbon(1.55, 'rgba(46,34,30,0.90)', false);   // dark crust banks
+      ribbon(1.0, 'rgba(199,78,28,0.96)', true);    // molten body
+      ribbon(0.55, 'rgba(232,93,30,0.97)', true);   // brighter channel
+      ribbon(0.24, 'rgba(255,201,77,0.97)', false); // hottest centre line
+      // crater rim + lava pool: smooth (Denny 21:06) — rounded rim ring
+      // following terrain, radial-gradient molten pool, soft heat glow.
       const rimPts = [];
-      for (let k = 0; k < 18; k += 1) {
-        const aa = k / 18 * Math.PI * 2;
-        const rimR = 0.15 + 0.014 * Math.sin(aa * 5 + seed) + 0.007 * Math.sin(aa * 9 - seed);
+      for (let k = 0; k < 28; k += 1) {
+        const aa = k / 28 * Math.PI * 2;
+        const rimR = 0.15 + 0.010 * Math.sin(aa * 5 + seed) + 0.005 * Math.sin(aa * 9 - seed);
         const pp = surf(su + Math.cos(aa) * rimR / 1.12, sv + Math.sin(aa) * rimR / 0.88);
         if (pp) rimPts.push([pp, aa]);
       }
-      const pulse = 0.82 + Math.sin(t * 2.1 + seed) * 0.18;
+      const pulse = 0.86 + Math.sin(t * 2.1 + seed) * 0.14;
       const poolR = Math.max(2.5, 54 * qc.s); qc.y -= poolR * 0.42;
-      // angular heat glow: translucent warm facets, not a radial gradient
-      for (let k = 0; k < 7; k += 1) {
-        const a0 = k / 7 * Math.PI * 2 + seed;
-        ctx.fillStyle = `rgba(255,150,50,${0.10 * pulse * (1 - haze)})`;
-        ctx.beginPath(); ctx.moveTo(qc.x, qc.y);
-        ctx.lineTo(qc.x + Math.cos(a0) * poolR * 2.5, qc.y + Math.sin(a0) * poolR * 1.05);
-        ctx.lineTo(qc.x + Math.cos(a0 + 0.9) * poolR * 2.5, qc.y + Math.sin(a0 + 0.9) * poolR * 1.05);
-        ctx.closePath(); ctx.fill();
-      }
-      // lava pool: irregular faceted polygon, crust plates over molten core
-      const poolPoly = (mul, col, ph) => {
-        ctx.fillStyle = col; ctx.beginPath();
-        for (let k = 0; k < 11; k += 1) {
-          const aa = k / 11 * Math.PI * 2 + ph;
-          const rr = poolR * mul * (0.82 + seeded(seed + k * 11 + ph * 10) * 0.36);
-          const px = qc.x + Math.cos(aa) * rr, py = qc.y + Math.sin(aa) * rr * 0.34;
-          k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-        }
-        ctx.closePath(); ctx.fill();
-      };
-      poolPoly(1, '#3a2c28', 0);
-      poolPoly(0.74, '#c74e1c', 0.4);
-      poolPoly(0.52 * pulse + 0.14, '#e85d1e', 0.9);
-      poolPoly(0.30 * pulse + 0.06, '#ffc94d', 1.6);
-      // dark crust plates floating on the pool
-      for (let k = 0; k < 5; k += 1) {
-        const px = qc.x + (seeded(seed + k * 13) - 0.5) * poolR * 1.1;
-        const py = qc.y + (seeded(seed + k * 17) - 0.5) * poolR * 0.34;
-        const r = poolR * (0.14 + seeded(seed + k * 19) * 0.16);
-        ctx.fillStyle = k % 2 ? '#46332c' : '#33261f'; ctx.beginPath();
-        ctx.moveTo(px - r, py); ctx.lineTo(px - r * 0.2, py - r * 0.34);
-        ctx.lineTo(px + r, py - r * 0.10); ctx.lineTo(px + r * 0.4, py + r * 0.30);
-        ctx.closePath(); ctx.fill();
-      }
-      for (let k = 0; k < rimPts.length; k += 1) {
-        const [a, aa] = rimPts[k], [b] = rimPts[(k + 1) % rimPts.length];
-        const sunSide = Math.cos(aa) < -0.15; // sun upper left
-        ctx.fillStyle = sunSide ? 'rgba(196,158,118,0.95)'
-          : (k % 2 ? 'rgba(72,54,48,0.95)' : 'rgba(54,42,40,0.95)');
-        const lift = Math.max(1.2, 5.5 * qc.s * 2.2);
+      const smoothRing = (pts, dy) => {
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-        ctx.lineTo(b.x, b.y - lift * (0.7 + seeded(seed + k * 3) * 0.6));
-        ctx.lineTo(a.x, a.y - lift * (0.7 + seeded(seed + k * 5) * 0.6));
-        ctx.closePath(); ctx.fill();
+        for (let k = 0; k < pts.length; k += 1) {
+          const a = pts[k][0], b = pts[(k + 1) % pts.length][0];
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + dy;
+          if (k === 0) ctx.moveTo(mx, my);
+          else ctx.quadraticCurveTo(a.x, a.y + dy, mx, my);
+        }
+        const a0 = pts[0][0], an = pts[pts.length - 1][0];
+        ctx.quadraticCurveTo(a0.x, a0.y + dy, (a0.x + an.x) / 2, (a0.y + an.y) / 2 + dy);
+        ctx.closePath();
+      };
+      // soft heat glow, elliptical radial gradient
+      ctx.save(); ctx.translate(qc.x, qc.y); ctx.scale(1, 0.42);
+      const hg = ctx.createRadialGradient(0, 0, poolR * 0.2, 0, 0, poolR * 2.6);
+      hg.addColorStop(0, `rgba(255,150,50,${0.34 * pulse * (1 - haze)})`);
+      hg.addColorStop(1, 'rgba(255,120,30,0)');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, poolR * 2.6, 0, 7); ctx.fill();
+      ctx.restore();
+      // rim: smooth basalt ring, sunlit upper-left arc over shadow ring
+      const lift = Math.max(1.0, 3.6 * qc.s * 2.2);
+      ctx.lineJoin = 'round';
+      smoothRing(rimPts, 0); ctx.strokeStyle = 'rgba(82,62,52,0.88)';
+      ctx.lineWidth = lift; ctx.stroke();
+      const sunPts = rimPts.filter(([, aa]) => Math.cos(aa) < 0.25 && Math.sin(aa) < 0.55);
+      if (sunPts.length > 2) {
+        ctx.beginPath();
+        sunPts.forEach(([pp], k) => k ? ctx.lineTo(pp.x, pp.y - lift * 0.28)
+                                      : ctx.moveTo(pp.x, pp.y - lift * 0.28));
+        ctx.strokeStyle = 'rgba(186,146,108,0.80)'; ctx.lineWidth = lift * 0.34;
+        ctx.lineCap = 'round'; ctx.stroke();
+      }
+      // lava pool: smooth blob, molten radial gradient, rounded crust rafts
+      ctx.save(); ctx.translate(qc.x, qc.y); ctx.scale(1, 0.36);
+      const pg = ctx.createRadialGradient(-poolR * 0.18, -poolR * 0.22, poolR * 0.08,
+                                          0, 0, poolR * 1.02);
+      pg.addColorStop(0, '#ffe08a'); pg.addColorStop(0.34 * pulse + 0.10, '#ffc94d');
+      pg.addColorStop(0.62, '#e85d1e'); pg.addColorStop(0.86, '#c74e1c');
+      pg.addColorStop(1, '#7a3418');
+      ctx.fillStyle = pg; ctx.shadowColor = 'rgba(255,130,40,0.9)';
+      ctx.shadowBlur = 12 * qc.s * 2.2;
+      ctx.beginPath();
+      for (let k = 0; k < 16; k += 1) {
+        const aa = k / 16 * Math.PI * 2;
+        const rr = poolR * (0.94 + seeded(seed + k * 11) * 0.10);
+        const px = Math.cos(aa) * rr, py = Math.sin(aa) * rr;
+        const bb = (k + 1) / 16 * Math.PI * 2;
+        const r2 = poolR * (0.94 + seeded(seed + ((k + 1) % 16) * 11) * 0.10);
+        const mx = (px + Math.cos(bb) * r2) / 2, my = (py + Math.sin(bb) * r2) / 2;
+        if (k === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(px, py, mx, my);
+      }
+      ctx.closePath(); ctx.fill(); ctx.restore();
+      for (let k = 0; k < 5; k += 1) { // rounded dark crust rafts
+        const px = qc.x + (seeded(seed + k * 13) - 0.5) * poolR * 1.05;
+        const py = qc.y + (seeded(seed + k * 17) - 0.5) * poolR * 0.30;
+        const r = poolR * (0.13 + seeded(seed + k * 19) * 0.13);
+        ctx.fillStyle = k % 2 ? 'rgba(70,51,44,0.92)' : 'rgba(51,38,31,0.92)';
+        ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.36, seeded(seed + k) - 0.5, 0, 7); ctx.fill();
       }
       // smoke plume: faceted ash plates rising and drifting downwind
       for (let k = 13; k >= 0; k -= 1) {
