@@ -658,158 +658,291 @@ function drawRain(ctx, cam, t) {
   ctx.stroke();
 }
 
-// ---- The ornithopter, rear chase view: a built machine, not a bird. ----
+// ---- The ornithopter, rear-above chase view: a built machine, not a bird.
+// Proportions from human-powered aircraft (Snowbird): very long high-aspect
+// wing, narrow tapered fuselage, pilot at pedals under a parasol wing,
+// kingpost + bracing wires, tail surfaces on a slim tail post.
 export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
   const scale = opts.scale || Math.min(w, h) / 540;
-  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.72;
+  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.665;
   const bank = opts.bank ?? f.bank;
+  const pitch = f.pitch || 0;
   const buffet = f.buffet * Math.sin(t * 47) * 3;
   ctx.save();
-  ctx.translate(cx + buffet, cy + Math.sin(t * 1.7) * 3 * scale);
+  ctx.translate(cx + buffet, cy + Math.sin(t * 1.7) * 3 * scale - pitch * 12 * scale);
   ctx.rotate(bank * 0.42);
-  ctx.scale(scale, scale);
+  ctx.scale(scale, scale * (1 - Math.abs(pitch) * 0.07));
   const flap = f.wing === 'pedal' ? Math.sin(f.flapPhase * Math.PI * 2) : 0;
   const fold = f.wing === 'fold' ? 1 : 0;
-  const spread = 300 - fold * 118;                    // half wingspan px
-  const dihedral = -26 - flap * 74 + fold * 34;       // wing tip height
-  // soft shadow blob on the sea far below is skipped: altitude reads from HUD.
-  for (const side of [-1, 1]) drawWing(ctx, side, spread, dihedral, flap, fold, craft, f);
+  const span = 312 - fold * 86;                       // half wingspan
+  const flex = Math.sin(t * 2.3) * 3 + (f.speed - 46) * 0.05; // gentle wing flex under load
+  const tipY = -56 - flex + fold * 62 + flap * 58;    // dihedral / downstroke / feather sweep
+  const hingeY = -46 - flex * 0.5 + fold * 26 + flap * 20;
+  // tail first (nearest camera, low in frame), then wings, then fuselage
+  drawTail(ctx, craft, f);
+  for (const side of [-1, 1]) drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t);
   drawFuselage(ctx, craft, f, t);
+  drawRigging(ctx, span, hingeY, tipY, craft);
   ctx.restore();
   if (f.wing === 'fold' || f.speed > 66) drawSpeedLines(ctx, w, h, f, t);
 }
 
-function drawWing(ctx, side, spread, dihedral, flap, fold, craft, f) {
-  const rootX = side * 26, rootY = -18;
-  const midX = side * spread * 0.52, midY = dihedral * 0.55 - 8;
-  const tipX = side * spread, tipY = dihedral + fold * 46;
-  const trail = 66 - fold * 20; // chord depth at root
-  // membrane: two ribbed panels with a visible hinge at mid-span
+// Wing geometry shared by membrane + rigging: root / hinge / tip stations.
+function wingStations(side, span, hingeY, tipY, fold) {
+  return {
+    rootLE: [side * 20, -48], rootTE: [side * 24, 26],
+    hingeLE: [side * span * 0.47, hingeY], hingeTE: [side * span * 0.47, hingeY + 58 - fold * 12],
+    tipLE: [side * span, tipY], tipTE: [side * (span - 30), tipY + 34 - fold * 8],
+  };
+}
+
+function drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t) {
+  const s = wingStations(side, span, hingeY, tipY, fold);
   const panels = [
-    [rootX, rootY, midX, midY, midX - side * 8, midY + trail * 0.82, rootX, rootY + trail],
-    [midX, midY, tipX, tipY, tipX - side * 26, tipY + trail * 0.42, midX - side * 8, midY + trail * 0.82],
+    { le0: s.rootLE, le1: s.hingeLE, te1: s.hingeTE, te0: s.rootTE, ribs: 6 },
+    { le0: s.hingeLE, le1: s.tipLE, te1: s.tipTE, te0: s.hingeTE, ribs: 7 },
   ];
-  panels.forEach((p, pi) => {
+  for (const p of panels) {
+    // cambered membrane: leading edge bowed, trailing edge scalloped rib to rib
     ctx.beginPath();
-    ctx.moveTo(p[0], p[1]); ctx.quadraticCurveTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2 - 10, p[2], p[3]);
-    ctx.lineTo(p[4], p[5]); ctx.quadraticCurveTo((p[4] + p[6]) / 2, (p[5] + p[7]) / 2 + 8, p[6], p[7]);
+    ctx.moveTo(p.le0[0], p.le0[1]);
+    ctx.quadraticCurveTo((p.le0[0] + p.le1[0]) / 2, (p.le0[1] + p.le1[1]) / 2 - 7, p.le1[0], p.le1[1]);
+    ctx.quadraticCurveTo(p.te1[0] + side * 6, (p.le1[1] + p.te1[1]) / 2, p.te1[0], p.te1[1]);
+    for (let i = p.ribs; i >= 1; i -= 1) {
+      const a = i / p.ribs, b = (i - 1) / p.ribs;
+      const ax = p.te0[0] + (p.te1[0] - p.te0[0]) * a, ay = p.te0[1] + (p.te1[1] - p.te0[1]) * a;
+      const bx = p.te0[0] + (p.te1[0] - p.te0[0]) * b, by = p.te0[1] + (p.te1[1] - p.te0[1]) * b;
+      ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 - 5, bx, by);
+    }
     ctx.closePath();
-    const wg = ctx.createLinearGradient(p[0], p[1], p[6], p[7]);
-    wg.addColorStop(0, craft.membrane); wg.addColorStop(1, '#d9c49a');
+    const wg = ctx.createLinearGradient(0, p.le0[1], 0, p.te0[1] + 26);
+    wg.addColorStop(0, '#fff6dd'); wg.addColorStop(0.35, craft.membrane);
+    wg.addColorStop(0.8, '#d9bd8a'); wg.addColorStop(1, '#b9925c');
     ctx.fillStyle = wg; ctx.fill();
     ctx.save(); ctx.clip();
-    ctx.fillStyle = 'rgba(160,110,60,0.20)';
-    ctx.fillRect(Math.min(p[0],p[2],p[4],p[6]), (p[1]+p[5])/2, Math.abs(p[2]-p[0])+40, 60);
+    // rib shadows: soft bands of shade behind each rib station
+    ctx.fillStyle = 'rgba(146,102,54,0.16)';
+    for (let i = 1; i < p.ribs; i += 1) {
+      const fr = i / p.ribs;
+      const x = p.le0[0] + (p.le1[0] - p.le0[0]) * fr;
+      ctx.fillRect(x - 5, Math.min(p.le0[1], p.le1[1]) - 8, 10, 130);
+    }
+    // warm translucency where sun strikes the outer panel
+    const sun = ctx.createLinearGradient(p.le0[0], 0, p.le1[0], 0);
+    sun.addColorStop(0, 'rgba(255,190,90,0)'); sun.addColorStop(1, 'rgba(255,190,90,0.20)');
+    ctx.fillStyle = sun; ctx.fillRect(Math.min(p.le0[0], p.le1[0]), -110, Math.abs(p.le1[0] - p.le0[0]) + 8, 190);
     ctx.restore();
-    ctx.strokeStyle = 'rgba(74,50,28,0.85)'; ctx.lineWidth = 3; ctx.stroke();
-    // ribs fanning from the hinge
-    ctx.strokeStyle = 'rgba(122,84,44,0.75)'; ctx.lineWidth = 2.4;
-    for (let i = 1; i <= 4; i += 1) {
-      const fr = i / 5;
+    ctx.strokeStyle = 'rgba(74,50,28,0.9)'; ctx.lineWidth = 2.6; ctx.stroke();
+    // ribs: wooden battens from leading spar to trailing edge, slight camber bow
+    ctx.strokeStyle = 'rgba(122,84,44,0.8)'; ctx.lineWidth = 2.2;
+    for (let i = 1; i < p.ribs; i += 1) {
+      const fr = i / p.ribs;
+      const lx = p.le0[0] + (p.le1[0] - p.le0[0]) * fr, ly = p.le0[1] + (p.le1[1] - p.le0[1]) * fr;
+      const tx = p.te0[0] + (p.te1[0] - p.te0[0]) * fr, ty = p.te0[1] + (p.te1[1] - p.te0[1]) * fr;
+      ctx.beginPath(); ctx.moveTo(lx, ly);
+      ctx.quadraticCurveTo((lx + tx) / 2 + side * 3, (ly + ty) / 2 - 4, tx, ty); ctx.stroke();
+    }
+    // main spar line at ~30% chord + rear spar
+    for (const fr of [0.3, 0.72]) {
+      ctx.strokeStyle = fr < 0.5 ? 'rgba(90,58,30,0.85)' : 'rgba(122,84,44,0.5)';
+      ctx.lineWidth = fr < 0.5 ? 3.4 : 2;
       ctx.beginPath();
-      ctx.moveTo(p[0] + (p[6] - p[0]) * 0.1, p[1] + (p[7] - p[1]) * 0.1);
-      ctx.lineTo(p[2] + (p[4] - p[2]) * fr, p[3] + (p[5] - p[3]) * fr);
+      ctx.moveTo(p.le0[0] + (p.te0[0] - p.le0[0]) * fr, p.le0[1] + (p.te0[1] - p.le0[1]) * fr);
+      ctx.lineTo(p.le1[0] + (p.te1[0] - p.le1[0]) * fr, p.le1[1] + (p.te1[1] - p.te1[1]) * fr);
       ctx.stroke();
     }
-    // trim stripe along the leading edge
-    ctx.strokeStyle = craft.trim; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
-    ctx.quadraticCurveTo((p[0] + p[2]) / 2, (p[1] + p[3]) / 2 - 10, p[2], p[3]); ctx.stroke();
-    if (pi === 0) { // brass hinge joint — proof of machine
-      ctx.fillStyle = '#c9973f'; ctx.strokeStyle = '#6e4f1c'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(midX, midY + 6, 11, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#5e4020'; ctx.beginPath(); ctx.arc(midX, midY + 6, 4, 0, 7); ctx.fill();
-    }
-  });
-  // struts + control cables from fuselage to hinge
-  ctx.strokeStyle = 'rgba(52,40,30,0.9)'; ctx.lineWidth = 3.4;
-  ctx.beginPath(); ctx.moveTo(side * 14, 34); ctx.lineTo(midX, midY + 10); ctx.stroke();
-  ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(40,34,28,0.65)';
-  ctx.beginPath(); ctx.moveTo(side * 10, -34); ctx.lineTo(tipX - side * 20, tipY + 8); ctx.stroke();
-  // wingtip skid light
+    // trim stripe along the leading edge spar
+    ctx.strokeStyle = craft.trim; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p.le0[0], p.le0[1]);
+    ctx.quadraticCurveTo((p.le0[0] + p.le1[0]) / 2, (p.le0[1] + p.le1[1]) / 2 - 7, p.le1[0], p.le1[1]); ctx.stroke();
+  }
+  // brass hinge at mid-span: disc, bolt ring, drive link down to the crank cable
+  const hx = s.hingeLE[0], hy = s.hingeLE[1] + 16;
+  ctx.fillStyle = '#d9a84a'; ctx.strokeStyle = '#6e4f1c'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(hx, hy, 10, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8a6424';
+  for (let i = 0; i < 5; i += 1) {
+    const a = i / 5 * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(hx + Math.cos(a) * 6.4, hy + Math.sin(a) * 6.4, 1.7, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.arc(hx - 3, hy - 3, 2.6, 0, 7); ctx.fill();
+  // wingtip bow + navigation light
+  ctx.strokeStyle = 'rgba(74,50,28,0.9)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(s.tipLE[0], s.tipLE[1]);
+  ctx.quadraticCurveTo(s.tipLE[0] + side * 8, (s.tipLE[1] + s.tipTE[1]) / 2, s.tipTE[0], s.tipTE[1]); ctx.stroke();
   ctx.fillStyle = side < 0 ? '#ff5a4d' : '#5aff8a';
-  ctx.beginPath(); ctx.arc(tipX, tipY + 4, 5, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(s.tipLE[0], s.tipLE[1] + 3, 4.6, 0, 7); ctx.fill();
+  // torn membrane patch when damaged
+  if (f.condition < 72 && side > 0) {
+    ctx.fillStyle = 'rgba(60,44,30,0.88)';
+    ctx.beginPath(); ctx.moveTo(150, -44); ctx.lineTo(202, -30); ctx.lineTo(184, 2); ctx.lineTo(140, -8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#e8d9a8'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+function drawTail(ctx, craft, f) {
+  // horizontal stabilizer + elevator on the slim tail post (nearest camera)
+  const ty = 112, half = 102;
+  ctx.beginPath();
+  ctx.moveTo(-half, ty - 6);
+  ctx.quadraticCurveTo(0, ty - 22, half, ty - 6);
+  ctx.quadraticCurveTo(half + 4, ty + 12, half - 22, ty + 20);
+  ctx.quadraticCurveTo(0, ty + 30, -half + 22, ty + 20);
+  ctx.quadraticCurveTo(-half - 4, ty + 12, -half, ty - 6);
+  ctx.closePath();
+  const tg = ctx.createLinearGradient(0, ty - 22, 0, ty + 30);
+  tg.addColorStop(0, '#fff3d6'); tg.addColorStop(0.6, craft.membrane); tg.addColorStop(1, '#c2a06e');
+  ctx.fillStyle = tg; ctx.fill();
+  ctx.strokeStyle = 'rgba(74,50,28,0.9)'; ctx.lineWidth = 2.6; ctx.stroke();
+  // elevator hinge line + rib ticks
+  ctx.strokeStyle = 'rgba(122,84,44,0.75)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-half + 16, ty + 10);
+  ctx.quadraticCurveTo(0, ty + 20, half - 16, ty + 10); ctx.stroke();
+  for (const x of [-72, -40, 40, 72]) {
+    ctx.beginPath(); ctx.moveTo(x, ty - 12 + Math.abs(x) * 0.06); ctx.lineTo(x * 0.92, ty + 16); ctx.stroke();
+  }
+  ctx.strokeStyle = craft.trim; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-half, ty - 6);
+  ctx.quadraticCurveTo(0, ty - 22, half, ty - 6); ctx.stroke();
 }
 
 function drawFuselage(ctx, craft, f, t) {
-  // tail first (closest to camera, low), then body rising to cockpit
-  ctx.fillStyle = craft.hull; ctx.strokeStyle = 'rgba(40,26,16,0.9)'; ctx.lineWidth = 3;
-  // horizontal stabilizer
+  // tapered wooden fuselage seen from above-behind: narrow nose far up-frame,
+  // widest at cockpit/wing root, slim tail post toward camera.
+  const body = ctx.createLinearGradient(-32, 0, 32, 0);
+  body.addColorStop(0, '#5a3d22'); body.addColorStop(0.28, '#8a5f30');
+  body.addColorStop(0.52, '#c89458'); body.addColorStop(0.78, '#8a5f30'); body.addColorStop(1, '#4a3018');
   ctx.beginPath();
-  ctx.moveTo(-96, 86); ctx.quadraticCurveTo(0, 66, 96, 86);
-  ctx.lineTo(82, 108); ctx.quadraticCurveTo(0, 92, -82, 108); ctx.closePath();
-  ctx.fillStyle = craft.membrane; ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = craft.trim; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(-96, 86); ctx.quadraticCurveTo(0, 66, 96, 86); ctx.stroke();
-  // vertical fin with trim flash
-  ctx.beginPath(); ctx.moveTo(0, 96); ctx.lineTo(0, 30); ctx.quadraticCurveTo(30, 62, 34, 96); ctx.closePath();
-  ctx.fillStyle = craft.trim; ctx.fill();
-  ctx.strokeStyle = 'rgba(40,26,16,0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
-  // wooden fuselage, tapered toward the nose (away from camera, up-frame)
-  const body = ctx.createLinearGradient(-34, 0, 34, 0);
-  body.addColorStop(0, '#4c3220');
-  body.addColorStop(0.5, craft.hull); body.addColorStop(0.72, '#9a6b3a'); body.addColorStop(1, '#3c2818');
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.moveTo(-30, 92); ctx.quadraticCurveTo(-38, 10, -20, -52);
-  ctx.quadraticCurveTo(0, -78, 20, -52); ctx.quadraticCurveTo(38, 10, 30, 92);
-  ctx.quadraticCurveTo(0, 106, -30, 92); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(40,26,16,0.9)'; ctx.lineWidth = 3; ctx.stroke();
-  // plank seams
-  ctx.strokeStyle = 'rgba(30,18,10,0.45)'; ctx.lineWidth = 2;
-  for (const y of [-30, 2, 36, 68]) {
-    ctx.beginPath(); ctx.moveTo(-30 + Math.abs(y) * 0.08, y);
-    ctx.quadraticCurveTo(0, y + 9, 30 - Math.abs(y) * 0.08, y); ctx.stroke();
-  }
-  // cockpit rim + pilot (helmet, scarf, shoulders) — human at the pedals
-  ctx.fillStyle = '#2c1e12';
-  ctx.beginPath(); ctx.ellipse(0, -46, 25, 17, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#8a5a34'; // jacket shoulders
-  ctx.beginPath(); ctx.ellipse(0, -38, 21, 13, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#e8b98a'; // head
-  ctx.beginPath(); ctx.arc(0, -58, 13, 0, 7); ctx.fill();
-  ctx.fillStyle = '#6e4a26'; // leather helmet cap
-  ctx.beginPath(); ctx.arc(0, -61, 13.5, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
-  ctx.fillRect(-13.5, -62, 27, 5);
-  ctx.strokeStyle = '#c94f38'; ctx.lineWidth = 5; // scarf streaming
-  ctx.beginPath(); ctx.moveTo(8, -50);
-  ctx.quadraticCurveTo(30, -42 + Math.sin(t * 7) * 4, 44, -30 + Math.sin(t * 7 + 1) * 6); ctx.stroke();
-  // pedal crank + legs working when pedalling
-  const crank = f.wing === 'pedal' ? f.flapPhase * Math.PI * 2 : 0.6;
-  ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 5;
+  ctx.moveTo(0, -138);                                   // nose tip
+  ctx.bezierCurveTo(17, -116, 31, -84, 34, -44);         // right flank to cockpit
+  ctx.bezierCurveTo(35, -4, 24, 58, 10, 108);             // tapering tail post
+  ctx.quadraticCurveTo(0, 120, -10, 108);
+  ctx.bezierCurveTo(-24, 58, -35, -4, -34, -44);
+  ctx.bezierCurveTo(-31, -84, -17, -116, 0, -138);
+  ctx.closePath();
+  ctx.fillStyle = body; ctx.fill();
+  ctx.strokeStyle = 'rgba(36,22,12,0.95)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.save(); ctx.clip();
+  // longerons converging nose->tail + fabric panel seams
+  ctx.strokeStyle = 'rgba(30,18,10,0.5)'; ctx.lineWidth = 2;
   for (const side of [-1, 1]) {
-    const px = side * 17, py = 30 + Math.sin(crank + (side > 0 ? 0 : Math.PI)) * 11;
-    ctx.beginPath(); ctx.moveTo(side * 12, 2); ctx.lineTo(px, py); ctx.stroke();
-    ctx.fillStyle = '#2c1e12'; ctx.fillRect(px - 8, py - 3, 16, 6);
+    ctx.beginPath(); ctx.moveTo(side * 4, -146);
+    ctx.bezierCurveTo(side * 20, -90, side * 24, -20, side * 7, 122); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(side * 9, -138);
+    ctx.bezierCurveTo(side * 27, -80, side * 28, 0, side * 11, 110); ctx.stroke();
   }
-  ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(0, 30, 8, 0, 7); ctx.fill();
-  // lit instrument panel on the spine: three glowing dials + vario lamp
-  ctx.fillStyle = '#241a10';
-  roundRect(ctx, -27, -16, 54, 30, 7); ctx.fill();
-  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 2; roundRect(ctx, -27, -16, 54, 30, 7); ctx.stroke();
-  const dials = [[-16, f.speed / 110], [0, (f.alt % 400) / 400], [16, f.heading / 360]];
+  for (const y of [-104, -76, 8, 44, 80, 108]) {
+    const hw = 30 - Math.max(0, (y + 48)) * 0.13 - Math.max(0, (-76 - y)) * 0.22;
+    ctx.beginPath(); ctx.moveTo(-hw, y); ctx.quadraticCurveTo(0, y + 8, hw, y); ctx.stroke();
+  }
+  // sunlit spine highlight
+  const spine = ctx.createLinearGradient(-14, 0, 14, 0);
+  spine.addColorStop(0, 'rgba(255,214,150,0)'); spine.addColorStop(0.5, 'rgba(255,214,150,0.35)');
+  spine.addColorStop(1, 'rgba(255,214,150,0)');
+  ctx.fillStyle = spine; ctx.fillRect(-14, -152, 28, 284);
+  ctx.restore();
+  // brass fuselage bands
+  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 3.4;
+  for (const [y, hw] of [[-96, 24], [52, 20]]) {
+    ctx.beginPath(); ctx.moveTo(-hw, y); ctx.quadraticCurveTo(0, y + 7, hw, y); ctx.stroke();
+  }
+  // nose cap + pitot
+  ctx.fillStyle = '#c9973f'; ctx.beginPath(); ctx.arc(0, -134, 5, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(52,40,30,0.9)'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(0, -138); ctx.lineTo(0, -168); ctx.stroke();
+
+  // instrument panel ahead of cockpit: small, lit, three dials + vario lamp
+  ctx.fillStyle = '#20160d';
+  roundRect(ctx, -16, -90, 32, 13, 6); ctx.fill();
+  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 1.6; roundRect(ctx, -16, -90, 32, 13, 6); ctx.stroke();
+  const dials = [[-9, f.speed / 110], [0, (f.alt % 400) / 400], [9, f.heading / 360]];
   for (const [ox, fr] of dials) {
-    ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(ox, -1, 7.5, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#8a6a30'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#ffd76e'; ctx.beginPath(); ctx.arc(ox, -83.5, 2.4, 0, 7); ctx.fill();
+    ctx.stroke();
     const a = -2.3 + fr * 4.6;
-    ctx.strokeStyle = '#c23b2e'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(ox, -1); ctx.lineTo(ox + Math.cos(a) * 6, -1 + Math.sin(a) * 6); ctx.stroke();
+    ctx.strokeStyle = '#c23b2e'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(ox, -83.5); ctx.lineTo(ox + Math.cos(a) * 2.8, -83.5 + Math.sin(a) * 2.8); ctx.stroke();
   }
   ctx.fillStyle = f.vario > 0.2 ? '#5aff8a' : (f.vario < -2 ? '#ff5a4d' : '#ffd76e');
-  ctx.beginPath(); ctx.arc(0, 9, 3.6, 0, 7); ctx.fill();
-  // landing skids
-  ctx.strokeStyle = '#4c3822'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, -79, 2, 0, 7); ctx.fill();
+
+  // open cockpit: rim, pilot from behind-above, arms to stick, scarf streaming
+  ctx.fillStyle = '#241708';
+  ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#8a6424'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, -40, 26, 22, 0, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#31556b'; // jacket back/shoulders
+  ctx.beginPath(); ctx.ellipse(0, -30, 21, 16, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#5e3a1e'; ctx.lineWidth = 7; ctx.lineCap = 'round'; // arms forward
   for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.moveTo(side * 20, 62); ctx.lineTo(side * 26, 96);
-    ctx.quadraticCurveTo(side * 26, 106, side * 14, 104); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(side * 16, -38);
+    ctx.quadraticCurveTo(side * 22, -52, side * 9, -62); ctx.stroke();
   }
-  // wing damage: torn membrane patch + droop tell
-  if (f.condition < 72) {
-    ctx.fillStyle = 'rgba(60,44,30,0.85)';
-    ctx.beginPath(); ctx.moveTo(120, -6); ctx.lineTo(168, 4); ctx.lineTo(146, 26); ctx.lineTo(112, 16);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#e8d9a8'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
-    ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#a9763f'; // leather flight helmet seen from behind
+  ctx.beginPath(); ctx.arc(0, -54, 13.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#4c3018'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(0, -67); ctx.quadraticCurveTo(2, -54, 0, -42); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-13, -56); ctx.quadraticCurveTo(0, -50, 13, -56); ctx.stroke();
+  ctx.fillStyle = '#c9973f'; // goggle strap buckle at back of helmet
+  ctx.fillRect(-4, -60, 8, 5);
+  ctx.strokeStyle = '#c94f38'; ctx.lineWidth = 4; // scarf streaming in slipstream
+  ctx.beginPath(); ctx.moveTo(10, -42);
+  ctx.bezierCurveTo(26, -40 + Math.sin(t * 7) * 4, 38, -26 + Math.sin(t * 7 + 1) * 6, 52, -14 + Math.sin(t * 7 + 2) * 7);
+  ctx.stroke();
+
+  // pedal crank + legs working, visible below wing trailing edge
+  const crank = f.wing === 'pedal' ? f.flapPhase * Math.PI * 2 : 0.6;
+  ctx.strokeStyle = '#2c2014'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const px = side * 19, py = 26 + Math.sin(crank + (side > 0 ? 0 : Math.PI)) * 12;
+    ctx.beginPath(); ctx.moveTo(side * 13, -16); ctx.quadraticCurveTo(side * 24, 4, px, py); ctx.stroke();
+    ctx.fillStyle = '#1e150c'; ctx.fillRect(px - 9, py - 3.5, 18, 7);
+  }
+  ctx.fillStyle = '#d9a84a'; ctx.strokeStyle = '#6e4f1c'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(0, 26, 7, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.arc(-3, 23, 2.6, 0, 7); ctx.fill();
+
+  // vertical fin + rudder rising toward camera over the tail post
+  ctx.beginPath();
+  ctx.moveTo(0, 52);
+  ctx.bezierCurveTo(11, 76, 14, 100, 12, 124);
+  ctx.quadraticCurveTo(0, 132, -12, 124);
+  ctx.bezierCurveTo(-14, 100, -11, 76, 0, 52);
+  ctx.closePath();
+  const fg = ctx.createLinearGradient(-16, 0, 16, 0);
+  fg.addColorStop(0, '#8a6424'); fg.addColorStop(0.5, craft.trim); fg.addColorStop(1, '#7a4a26');
+  ctx.fillStyle = fg; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,26,16,0.9)'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,26,16,0.65)'; ctx.lineWidth = 2; // rudder hinge
+  ctx.beginPath(); ctx.moveTo(0, 70); ctx.quadraticCurveTo(3, 100, 2, 126); ctx.stroke();
+
+  // landing skids splayed on struts
+  ctx.strokeStyle = '#4c3822'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(side * 16, 44); ctx.lineTo(side * 34, 82); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(side * 34, 66);
+    ctx.quadraticCurveTo(side * 36, 96, side * 22, 102); ctx.stroke();
+  }
+}
+
+function drawRigging(ctx, span, hingeY, tipY, craft) {
+  // kingpost above wing centre + bracing wires: the built-machine signature
+  ctx.strokeStyle = '#4c3822'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(0, -94); ctx.stroke();
+  ctx.fillStyle = '#d9a84a'; ctx.beginPath(); ctx.arc(0, -94, 4.6, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,32,24,0.78)'; ctx.lineWidth = 1.7;
+  for (const side of [-1, 1]) {
+    const s = wingStations(side, span, hingeY, tipY, 0);
+    ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(s.hingeLE[0], s.hingeLE[1] + 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -92); ctx.lineTo(s.tipLE[0] - side * 14, s.tipLE[1] + 6); ctx.stroke();
+    // landing wires from lower longerons up to hinge + rear spar
+    ctx.beginPath(); ctx.moveTo(side * 12, 52); ctx.lineTo(s.hingeTE[0], s.hingeTE[1] - 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(side * 10, -20); ctx.lineTo(s.tipTE[0], s.tipTE[1] - 4); ctx.stroke();
+    // cabane struts fuselage -> wing centre section
+    ctx.strokeStyle = 'rgba(76,56,34,0.95)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(side * 24, -34); ctx.lineTo(side * 30, -62); ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,32,24,0.78)'; ctx.lineWidth = 1.7;
   }
 }
 export function roundRect(ctx, x, y, w, h, r) {
