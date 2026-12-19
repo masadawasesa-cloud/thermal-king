@@ -103,9 +103,11 @@ function drawClouds(ctx, cam, t) {
     const x = ((seeded(i + 3) * 1.3 + t * 0.002 * (i % 3 + 1)) % 1.3 - 0.15) * cam.w;
     const y = cam.horizon * (0.16 + seeded(i + 9) * 0.55);
     const s = cam.h * (0.020 + seeded(i + 20) * 0.026);
-    ctx.fillStyle = 'rgba(255,250,238,0.38)';
-    for (const [ox, oy, r] of [[0,0,1],[0.8,0.12,0.72],[-0.8,0.14,0.66],[0.25,-0.3,0.6]]) {
-      ctx.beginPath(); ctx.ellipse(x + ox * s, y + oy * s, s * r, s * r * 0.42, 0, 0, 7); ctx.fill();
+    for (const [ox, oy, r] of [[0,0.16,1],[0.82,0.24,0.7],[-0.82,0.26,0.64],[0.22,-0.18,0.62],[-0.3,-0.05,0.55]]) {
+      ctx.fillStyle = 'rgba(196,164,158,0.30)';
+      ctx.beginPath(); ctx.ellipse(x + ox * s, y + (oy + 0.14) * s, s * r, s * r * 0.40, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,238,0.42)';
+      ctx.beginPath(); ctx.ellipse(x + ox * s - s*0.05, y + oy * s, s * r, s * r * 0.46, 0, 0, 7); ctx.fill();
     }
   }
   ctx.restore();
@@ -527,17 +529,98 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
 }
 
 function drawLighthouse(ctx, cam, isl, t) {
-  const base = project(cam, isl.x + isl.r * 0.55, isl.h * 0.42, isl.z + isl.r * 0.3);
-  const top = project(cam, isl.x + isl.r * 0.55, isl.h * 0.42 + 46, isl.z + isl.r * 0.3);
-  if (!base || !top) return;
-  const wdt = Math.max(3, 13 * base.s);
-  ctx.fillStyle = '#f4ead2';
-  ctx.beginPath(); ctx.moveTo(base.x - wdt, base.y); ctx.lineTo(base.x + wdt, base.y);
-  ctx.lineTo(top.x + wdt * 0.6, top.y); ctx.lineTo(top.x - wdt * 0.6, top.y); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#c94f38'; ctx.fillRect(base.x - wdt * 0.85, (base.y + top.y) / 2, wdt * 1.7, wdt * 0.9);
-  const glow = 0.6 + Math.sin(t * 2.2) * 0.4;
-  ctx.fillStyle = `rgba(255,214,110,${glow})`;
-  ctx.beginPath(); ctx.arc(top.x, top.y - wdt * 0.5, wdt * 0.85, 0, 7); ctx.fill();
+  // Anchored on the island's camera-facing shoulder, using real terrain
+  // height — never a floating buoy. Screen-space billboard proportions keep
+  // tower/gallery/lamp readable at cover distance without ballooning nearby.
+  const seed = hash(isl.id);
+  const u = 0.34, v = 0.42;
+  const hMul = isl.kind === 'spire' ? 1.62 : 1.15;
+  const groundY = Math.max(8, islandHeight(isl, seed, u, v) * hMul);
+  const base = project(cam, isl.x + u * isl.r, groundY, isl.z + v * isl.r);
+  if (!base || base.depth > 4200) return;
+  const H = Math.min(96, 86 * base.s);                     // tower height px, true scale
+  if (H < 30) return; // far towers stay tiny/hidden, never billboard-huge
+  const W = H * 0.20;                                      // base half-width
+  const x = base.x, y = base.y;
+  const topY = y - H;
+  const taper = yy => W * (1 - 0.38 * ((y - yy) / H));
+  ctx.save();
+  // rotating light beam behind the lamp (two soft wedges, opposite sides)
+  const lampY = topY - H * 0.10;
+  const beamA = Math.sin(t * 0.55 + seed) * 0.55;
+  for (const dir of [-1, 1]) {
+    const bx = x + dir * H * 1.55, by = lampY + Math.sin(beamA) * dir * H * 0.34;
+    const bg = ctx.createLinearGradient(x, lampY, bx, by);
+    bg.addColorStop(0, 'rgba(255,226,150,0.34)'); bg.addColorStop(1, 'rgba(255,226,150,0)');
+    ctx.fillStyle = bg; ctx.beginPath();
+    ctx.moveTo(x, lampY - H * 0.035); ctx.lineTo(bx, by - H * 0.20);
+    ctx.lineTo(bx, by + H * 0.20); ctx.lineTo(x, lampY + H * 0.035);
+    ctx.closePath(); ctx.fill();
+  }
+  // rock plinth the tower actually stands on, with surf at its foot
+  poly(ctx, [{x:x-W*2.5,y:y+H*0.10},{x:x-W*1.5,y:y-H*0.05},{x:x-W*0.7,y:y-H*0.02},
+             {x:x+W*0.8,y:y-H*0.03},{x:x+W*1.7,y:y+H*0.03},{x:x+W*2.6,y:y+H*0.12}], '#5d5148');
+  poly(ctx, [{x:x-W*2.5,y:y+H*0.10},{x:x-W*1.5,y:y-H*0.05},{x:x-W*0.4,y:y+H*0.02},
+             {x:x-W*0.9,y:y+H*0.11}], '#8a7663');
+  ctx.strokeStyle = 'rgba(255,252,240,0.8)'; ctx.lineWidth = Math.max(1, H*0.022);
+  ctx.beginPath(); ctx.ellipse(x, y + H*0.13, W*2.7, H*0.055, 0, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke();
+  // tapered tower, clipped horizontal daymark stripes, lit left / shade right
+  ctx.beginPath();
+  ctx.moveTo(x - W, y); ctx.lineTo(x - taper(topY), topY);
+  ctx.lineTo(x + taper(topY), topY); ctx.lineTo(x + W, y); ctx.closePath();
+  ctx.save(); ctx.clip();
+  const bands = ['#c94f38','#f6ecd4','#c94f38','#f6ecd4','#c94f38'];
+  bands.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(x - W - 2, topY + H * i / bands.length, W * 2 + 4, H / bands.length + 1);
+  });
+  const shade = ctx.createLinearGradient(x - W, 0, x + W, 0);
+  shade.addColorStop(0, 'rgba(255,214,150,0.30)'); shade.addColorStop(0.45, 'rgba(255,214,150,0)');
+  shade.addColorStop(1, 'rgba(38,42,66,0.42)');
+  ctx.fillStyle = shade; ctx.fillRect(x - W - 2, topY, W * 2 + 4, H);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(52,38,30,0.85)'; ctx.lineWidth = Math.max(1, H*0.02);
+  ctx.beginPath(); ctx.moveTo(x - W, y); ctx.lineTo(x - taper(topY), topY);
+  ctx.lineTo(x + taper(topY), topY); ctx.lineTo(x + W, y); ctx.stroke();
+  // door + two lit windows up the stair
+  ctx.fillStyle = '#33241c';
+  ctx.beginPath(); ctx.moveTo(x-W*0.34,y); ctx.lineTo(x-W*0.34,y-H*0.16);
+  ctx.quadraticCurveTo(x,y-H*0.23,x+W*0.34,y-H*0.16); ctx.lineTo(x+W*0.34,y); ctx.closePath(); ctx.fill();
+  for (const fy of [0.38, 0.68]) {
+    ctx.fillStyle = '#ffd76e';
+    ctx.fillRect(x - W*0.20, y - H*fy, W*0.40, H*0.09);
+    ctx.strokeStyle = 'rgba(52,38,30,0.9)'; ctx.lineWidth = Math.max(0.8,H*0.014);
+    ctx.strokeRect(x - W*0.20, y - H*fy, W*0.40, H*0.09);
+  }
+  // gallery deck + railing posts
+  const galY = topY - H * 0.035, galW = W * 1.28;
+  ctx.fillStyle = '#3a3436'; ctx.fillRect(x - galW, galY, galW * 2, H * 0.045);
+  ctx.strokeStyle = '#2c282c'; ctx.lineWidth = Math.max(1, H*0.018);
+  ctx.beginPath(); ctx.moveTo(x - galW, galY - H*0.075); ctx.lineTo(x + galW, galY - H*0.075); ctx.stroke();
+  for (let i = -4; i <= 4; i += 1) {
+    ctx.beginPath(); ctx.moveTo(x + i * galW / 4, galY);
+    ctx.lineTo(x + i * galW / 4, galY - H*0.075); ctx.stroke();
+  }
+  // lamp room: glowing glass, mullions, conical roof, finial
+  const lampW = W * 0.82, lampTop = galY - H * 0.20;
+  const glow = ctx.createRadialGradient(x, lampY, 0, x, lampY, H*0.34);
+  glow.addColorStop(0, 'rgba(255,224,140,0.75)'); glow.addColorStop(1, 'rgba(255,224,140,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, lampY, H*0.34, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffe9a8'; ctx.fillRect(x - lampW, lampTop, lampW * 2, galY - lampTop);
+  ctx.strokeStyle = '#2c282c'; ctx.lineWidth = Math.max(1, H*0.02);
+  ctx.strokeRect(x - lampW, lampTop, lampW * 2, galY - lampTop);
+  for (const fx of [-0.5, 0, 0.5]) {
+    ctx.beginPath(); ctx.moveTo(x + fx*lampW*2*0.5, lampTop);
+    ctx.lineTo(x + fx*lampW*2*0.5, galY); ctx.stroke();
+  }
+  ctx.fillStyle = '#8e3b2e';
+  ctx.beginPath(); ctx.moveTo(x - lampW*1.35, lampTop);
+  ctx.quadraticCurveTo(x, lampTop - H*0.20, x + lampW*1.35, lampTop);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2c282c'; ctx.lineWidth = Math.max(1,H*0.018);
+  ctx.beginPath(); ctx.moveTo(x, lampTop - H*0.15); ctx.lineTo(x, lampTop - H*0.24); ctx.stroke();
+  ctx.fillStyle = '#ffd76e'; ctx.beginPath(); ctx.arc(x, lampTop - H*0.26, Math.max(1.6,H*0.028), 0, 7); ctx.fill();
+  ctx.restore();
 }
 
 // Thermals: a rising ribbon spiral + circling birds + cumulus cap. Shape is
@@ -550,34 +633,55 @@ function drawThermals(ctx, cam, leg, state, t) {
     const base = project(cam, cx, 0, cz), top = project(cam, cx, 560, cz);
     if (!base || !top || base.depth > 3400) continue;
     const faint = leg.id === 3 ? 0.35 : 1;
-    // cumulus cap: cluster of domes with broken edges, flat shaded base.
-    // Never one smooth ellipse — that reads as a white plate.
-    const cs = Math.min(78, th.r * top.s * 0.66);
-    const puffs = [[-0.78,0.10,0.42],[-0.45,-0.08,0.58],[-0.08,-0.30,0.72],[0.34,-0.16,0.62],
-                   [0.72,0.02,0.46],[0.98,0.18,0.30],[-1.02,0.24,0.28],[0.10,-0.52,0.46]];
-    // shaded underside first, slightly lower and wider
-    ctx.fillStyle = `rgba(186,168,164,${0.50 * faint + 0.06})`;
-    for (const [ox, oy, r] of puffs) {
-      ctx.beginPath();
-      ctx.ellipse(top.x + ox * cs, top.y + (oy + 0.26) * cs * 0.55, cs * r, cs * r * 0.44, 0, 0, 7);
+    // Towering cumulus over the thermal: stacked cauliflower tiers with
+    // broken edges, warm sunlit crowns (upper left), cool shaded flanks and
+    // a flat-ish but irregular grey base — never a smooth white plate.
+    const cs = Math.min(92, Math.max(20, th.r * top.s * 0.72));
+    const bob = Math.sin(t * 0.35 + th.x * 0.01) * cs * 0.03;
+    // [ox, oy, r] tiers: wide base, shoulder, tower head, broken wisps
+    const puffs = [
+      [-0.86,0.16,0.40],[-0.48,0.06,0.52],[0.02,0.10,0.56],[0.50,0.04,0.50],[0.88,0.18,0.36],
+      [-0.58,-0.28,0.48],[-0.10,-0.36,0.58],[0.42,-0.30,0.50],
+      [-0.30,-0.68,0.44],[0.16,-0.78,0.48],[0.55,-0.58,0.34],
+      [-0.06,-1.08,0.36],[0.30,-1.02,0.28],
+      [-1.16,0.30,0.22],[1.14,0.34,0.20],[-0.78,-0.52,0.26],[0.82,-0.34,0.24],
+    ];
+    const puff = (ox, oy, r, dx, dy, fill) => {
+      ctx.fillStyle = fill; ctx.beginPath();
+      ctx.ellipse(top.x + ox*cs + dx, top.y + oy*cs + bob + dy, cs*r, cs*r*0.82, 0, 0, 7);
       ctx.fill();
-    }
-    // warm-lit domes on top, each puff its own circle so edges break up
-    for (const [ox, oy, r] of puffs) {
-      const px = top.x + ox * cs, py = top.y + oy * cs * 0.55, pr = cs * r;
-      const cg = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.4, pr * 0.1, px, py, pr);
-      cg.addColorStop(0, `rgba(255,248,234,${0.90 * faint + 0.08})`);
-      cg.addColorStop(0.75, `rgba(251,238,220,${0.88 * faint + 0.08})`);
-      cg.addColorStop(1, `rgba(238,222,202,${0.84 * faint + 0.08})`);
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.80, 0, 0, 7); ctx.fill();
-    }
-    // soft warm shadow tucked under the domes, broken into two lobes
-    ctx.fillStyle = `rgba(172,152,150,${0.34 * faint + 0.05})`;
-    for (const [ox, rr] of [[-0.42, 0.52], [0.38, 0.46]]) {
-      ctx.beginPath();
-      ctx.ellipse(top.x + ox * cs, top.y + cs * 0.30, cs * rr, cs * 0.13, 0, 0, 7); ctx.fill();
-    }
+    };
+    // cool shadow mass first, offset down-right (away from the sun)
+    for (const [ox,oy,r] of puffs) puff(ox,oy,r, cs*0.07, cs*0.10,
+      `rgba(150,138,150,${0.55*faint+0.10})`);
+    // mid warm body
+    for (const [ox,oy,r] of puffs) puff(ox,oy,r, 0, 0,
+      `rgba(244,226,204,${0.92*faint+0.06})`);
+    // sunlit crowns: smaller bright domes up-left on each puff
+    for (const [ox,oy,r] of puffs) puff(ox-0.10,oy-0.16,r*0.68, 0, 0,
+      `rgba(255,250,238,${0.95*faint+0.04})`);
+    // shaded base: irregular flat-bottomed band, broken into lobes
+    ctx.fillStyle = `rgba(158,142,148,${0.40*faint+0.08})`;
+    ctx.beginPath();
+    const baseY = top.y + cs*0.34 + bob;
+    ctx.moveTo(top.x - cs*1.08, baseY - cs*0.10);
+    for (const [fx, fy] of [[-0.72,0.05],[-0.38,-0.03],[-0.05,0.06],[0.30,-0.02],[0.64,0.05],[1.02,-0.06]])
+      ctx.quadraticCurveTo(top.x + (fx-0.16)*cs, baseY + cs*0.16, top.x + fx*cs, baseY + fy*cs);
+    ctx.lineTo(top.x + cs*1.08, baseY - cs*0.16);
+    ctx.quadraticCurveTo(top.x, baseY - cs*0.34, top.x - cs*1.08, baseY - cs*0.10);
+    ctx.closePath(); ctx.fill();
+    // inner shadow lobes + small broken puffs peeling off the edges
+    for (const [ox,oy,r] of [[0.48,0.02,0.34],[0.72,0.14,0.24]])
+      puff(ox,oy,r, cs*0.05, cs*0.07, `rgba(172,152,152,${0.16*faint+0.03})`);
+    for (const [ox,oy,r] of [[-1.28,0.10,0.15],[1.30,0.16,0.14],[-0.94,-0.34,0.17],[0.98,-0.20,0.16],[0.52,-1.22,0.18],[-0.34,-1.30,0.15]])
+      puff(ox,oy,r, 0, 0, `rgba(250,240,224,${0.75*faint+0.05})`);
+    // warm rim where sun catches the left edge
+    ctx.strokeStyle = `rgba(255,214,150,${0.55*faint})`;
+    ctx.lineWidth = Math.max(1.4, cs*0.035); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(top.x - cs*0.30, top.y - cs*0.68 + bob, cs*0.42, Math.PI*0.75, Math.PI*1.45); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(top.x - cs*0.58, top.y - cs*0.28 + bob, cs*0.46, Math.PI*0.8, Math.PI*1.4); ctx.stroke();
     // ribbon spiral
     ctx.save(); ctx.globalAlpha = 0.75 * faint;
     for (let k = 0; k < 26; k += 1) {
@@ -589,16 +693,51 @@ function drawThermals(ctx, cam, leg, state, t) {
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.min(13, Math.max(1.5, 15 * p.s)), Math.min(5, Math.max(1, 5 * p.s)), ang, 0, 7); ctx.fill();
     }
     ctx.restore();
-    // circling birds — the lift cue that never changes meaning
-    ctx.strokeStyle = 'rgba(38,44,52,0.85)'; ctx.lineWidth = Math.min(3, Math.max(1.4, 3.2 * base.s));
-    for (let b = 0; b < 5; b += 1) {
-      const ang = t * 0.55 + b * 1.26;
-      const p = project(cam, cx + Math.cos(ang) * th.r * 0.7, 300 + b * 26, cz + Math.sin(ang) * th.r * 0.7);
-      if (!p || p.depth < 260) continue;
-      const s = Math.min(15, Math.max(4, 22 * p.s)), flap = Math.sin(t * 6 + b * 2) * s * 0.35;
+    // Circling birds — filled flock silhouettes (body, head, tail fan, two
+    // flapping wings), never black dashes. The lift cue never changes meaning.
+    for (let b = 0; b < 6; b += 1) {
+      const ang = t * 0.42 + b * 0.92 + (b % 3) * 0.35;
+      const rad = th.r * (0.34 + (b % 3) * 0.11);
+      const alt = 318 + (b % 4) * 26 + Math.sin(t * 0.9 + b * 1.7) * 6;
+      const p = project(cam, cx + Math.cos(ang) * rad, alt, cz + Math.sin(ang) * rad);
+      if (!p || p.depth < 420) continue;
+      const s = Math.min(17, Math.max(6, 19 * p.s));       // half wingspan px
+      const dir = Math.cos(ang) >= 0 ? -1 : 1;            // tangent: travel direction
+      const flap = Math.sin(t * 5.2 + b * 1.93);          // -1 wings up, 1 down
+      const tipY = -s * 0.52 * flap - s * 0.06;
+      const body = `rgba(43,47,58,${0.92*faint+0.08})`;
+      const far  = `rgba(74,76,88,${0.85*faint+0.08})`;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(dir * 0.16);
+      // far wing (behind body, smaller, lighter)
+      ctx.fillStyle = far; ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-dir*s*0.55, tipY*0.8 - s*0.10, -dir*s*0.92, tipY*0.85);
+      ctx.quadraticCurveTo(-dir*s*0.45, s*0.16, 0, s*0.14);
+      ctx.closePath(); ctx.fill();
+      // tail fan
+      ctx.fillStyle = body; ctx.beginPath();
+      ctx.moveTo(-dir*s*0.28, s*0.02); ctx.lineTo(-dir*s*0.72, -s*0.20);
+      ctx.lineTo(-dir*s*0.80, s*0.10); ctx.lineTo(-dir*s*0.66, s*0.30);
+      ctx.closePath(); ctx.fill();
+      // near wing: broad tapered shape, tip sweeps with the flap
       ctx.beginPath();
-      ctx.moveTo(p.x - s, p.y - flap); ctx.quadraticCurveTo(p.x, p.y + s * 0.3, p.x + s, p.y - flap);
-      ctx.stroke();
+      ctx.moveTo(dir*s*0.10, -s*0.04);
+      ctx.quadraticCurveTo(dir*s*0.52, tipY - s*0.16, dir*s*1.05, tipY);
+      ctx.quadraticCurveTo(dir*s*0.55, tipY + s*0.44, dir*s*0.05, s*0.26);
+      ctx.closePath(); ctx.fill();
+      // body teardrop + head + beak
+      ctx.beginPath();
+      ctx.ellipse(0, s*0.04, s*0.46, s*0.21, dir*0.10, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(dir*s*0.42, -s*0.06, s*0.16, 0, 7); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dir*s*0.54, -s*0.10); ctx.lineTo(dir*s*0.78, -s*0.02);
+      ctx.lineTo(dir*s*0.54, s*0.05); ctx.closePath(); ctx.fill();
+      // warm rim on the sun side so birds separate from golden sky
+      ctx.strokeStyle = `rgba(255,205,140,${0.5*faint})`;
+      ctx.lineWidth = Math.max(0.8, s*0.07); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(dir*s*0.10, -s*0.08);
+      ctx.quadraticCurveTo(dir*s*0.52, tipY - s*0.18, dir*s*1.02, tipY - s*0.02); ctx.stroke();
+      ctx.restore();
     }
   }
 }
