@@ -41,7 +41,10 @@ landing.
   heading / wing / pedal), leg-goals checklist, per-part airframe damage
   (L wing / R wing / tail / pedal drive), a live event banner
   (CENTERED! / DIVE FOR SPEED / WING TORN — PATCH OR PRESS ON), big
-  score + clean-ring combo, minimap, and the 12/3/8/96 count footer. WebAudio-synthesized vario
+  score + clean-ring combo, an energy-bank goal (height + speed budget),
+  minimap, and the 12/3/8/96 count footer. The sea is alive: sailboats
+  with wakes, reef shallows, a visible faceted lift column with circling
+  birds over every thermal, and layered clouds — one painterly language. WebAudio-synthesized vario
   beeps, wind, pedal creak, stall buffet and ring chimes; touch drag
   bank+pitch with PEDAL and SPOILER buttons on phones.
 

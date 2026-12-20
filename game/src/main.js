@@ -352,8 +352,8 @@ function stageShot(kind) {
     state.thermalCoreSeconds = Math.max(state.thermalCoreSeconds, 7.4);
     if (rival) {
       const hr = state.heading * Math.PI / 180;
-      rival.x = state.x + Math.sin(hr) * 300 - Math.cos(hr) * 40;
-      rival.z = state.z - Math.cos(hr) * 300 - Math.sin(hr) * 40;
+      rival.x = state.x + Math.sin(hr) * 270 - Math.cos(hr) * 70;
+      rival.z = state.z - Math.cos(hr) * 270 - Math.sin(hr) * 70;
       rival.alt = state.alt + 15;
       rival.heading = (state.heading + 348) % 360; rival.bank = -0.55; rival.speed = 46;
       markRivalRoute(rival, 3);
@@ -408,24 +408,32 @@ function stageShot(kind) {
     return;
   }
   if (kind === 'landing') {
-    // Landing intact: campaign complete on leg 3, clean touchdown,
-    // full ledger with the wings sound.
+    // Stormgate final approach in flight: leg 3 crosswind, tired wing,
+    // LAND NOW / ONE MORE CIRCLE decision live, strip ahead — a flight
+    // frame, not a second debrief ledger.
     campaign = true;
-    startLeg(2, { campaignRun: true, carry: 100 });
-    state.x = 60; state.z = -7360; state.alt = 110; state.heading = 358;
-    state.bank = -0.12; state.pitch = 0.03; state.speed = 42; state.vario = -0.8;
+    startLeg(2, { campaignRun: true, carry: 91 });
+    state.x = 150; state.z = -6880; state.alt = 265; state.heading = 348;
+    state.speed = 52; state.condition = 74; state.conditionStart = 88;
+    parts = { lWing: 68, rWing: 79, tail: 76, pedal: 71 };
+    markRings(7, 14, 6);
+    combo = 5; comboBest = 5; lastRingAt = 240;
+    for (let i = 0; i < 80; i += 1) {
+      stepFlight(state, { bank: 0.55, pitch: -0.08 }, 1 / 60);
+      if (rival) stepRival(rival, state, 1 / 60);
+    }
     state.time = 268; state.score = 4120; state.maxSpeed = 84;
-    state.condition = 91; state.conditionStart = 88;
-    parts = { lWing: 89, rWing: 92, tail: 93, pedal: 90 };
-    state.thermalCoreSeconds = 21.5; state.peakVario = 3.1;
-    combo = 5; comboBest = 5;
-    markRings(8, 14, 6);
-    state.terminal = {
-      safe: true, grade: 'CLEAN', title: 'LANDED. THE ROUTE IS CLEAR.',
-      reason: 'GENTLE TOUCHDOWN, WINGS LEVEL',
-    };
-    clock = 9;
-    finishLeg();
+    state.thermalCoreSeconds = Math.max(state.thermalCoreSeconds, 21.5);
+    state.peakVario = 3.1;
+    if (rival) {
+      const hr = state.heading * Math.PI / 180;
+      rival.x = state.x + Math.sin(hr) * 260 + Math.cos(hr) * 80;
+      rival.z = state.z - Math.cos(hr) * 260 + Math.sin(hr) * 80;
+      rival.alt = state.alt + 22; rival.heading = 352; rival.bank = 0.4; rival.speed = 50;
+      markRivalRoute(rival, 7);
+    }
+    holdShot();
+    return;
   }
 }
 function markRivalRoute(r, count) {

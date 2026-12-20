@@ -57,7 +57,9 @@ export function drawWorld(ctx, cam, leg, state, t) {
   sea.addColorStop(0.35, '#146b6b'); sea.addColorStop(1, '#0b3d4a');
   ctx.fillStyle = sea; ctx.fillRect(0, cam.horizon, w, h - cam.horizon);
   drawChannel(ctx, cam, leg);
+  drawReefPatches(ctx, cam, leg);
   drawSeaStreaks(ctx, cam, leg, t);
+  drawBoats(ctx, cam, leg, t);
   // islands far -> near
   const sorted = [...ISLANDS].map(isl => ({
     isl, d: Math.hypot(isl.x - cam.px, isl.z - cam.pz),
@@ -149,11 +151,11 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
 }
 
 function drawClouds(ctx, cam, t) {
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 11; i += 1) {
     const x = ((seeded(i + 3) * 1.3 + t * 0.002 * (i % 3 + 1)) % 1.3 - 0.15) * cam.w;
     const y = cam.horizon * (0.20 + seeded(i + 9) * 0.52);
     const s = cam.h * (0.030 + seeded(i + 20) * 0.034);
-    facetedCloud(ctx, x, y, s, 40 + i * 13, 0.50, 0.42);
+    facetedCloud(ctx, x, y, s, 40 + i * 13, i<6?0.50:0.34, 0.42);
   }
 }
 
@@ -741,6 +743,47 @@ function drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF) {
   ctx.restore();
 }
 
+// Living sea: faceted sailboats with wakes along the channel and reef
+// shallows — busy world, same flat-value language, deterministic places.
+function drawReefPatches(ctx, cam, leg) {
+  for (let i = 0; i < 26; i += 1) {
+    const seg = leg.points[i % (leg.points.length - 1)];
+    const x = seg[0] + (seeded(i * 31 + leg.id) - 0.5) * 1500;
+    const z = seg[1] - seeded(i * 17 + 3) * 700;
+    const p = project(cam, x, 0, z);
+    if (!p || p.depth < 260 || p.depth > 4200) continue;
+    const rx = Math.min(150, (120 + seeded(i * 7) * 220) * p.s), ry = rx * 0.20;
+    ctx.fillStyle = i % 3 ? 'rgba(94,209,196,0.20)' : 'rgba(217,197,143,0.22)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, seeded(i)*0.6-0.3, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,246,214,0.28)'; ctx.lineWidth = Math.max(1, 2*p.s);
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx*0.82, ry*0.8, seeded(i)*0.6-0.3, 0.2, 2.6); ctx.stroke();
+  }
+}
+function drawBoats(ctx, cam, leg, t) {
+  for (let i = 0; i < 9; i += 1) {
+    const seg = leg.points[i % (leg.points.length - 1)];
+    const drift = Math.sin(t * 0.05 + i * 2.1) * 60;
+    const x = seg[0] + (seeded(i * 41 + leg.id * 3) - 0.5) * 620 + drift;
+    const z = seg[1] - 180 - seeded(i * 23) * 650;
+    const p = project(cam, x, 0, z);
+    if (!p || p.depth < 430 || p.depth > 3600) continue;
+    const s = Math.min(34, Math.max(8, 44 * p.s));
+    const dir = i % 2 ? 1 : -1;
+    // wake
+    ctx.strokeStyle = 'rgba(255,246,214,0.45)'; ctx.lineWidth = Math.max(1, s*0.07);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - dir*s*2.6, p.y + s*0.34);
+    ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - dir*s*2.2, p.y - s*0.10); ctx.stroke();
+    // hull + sails, faceted flat values
+    poly(ctx, [{x:p.x-dir*s*0.85,y:p.y},{x:p.x+dir*s*0.95,y:p.y},{x:p.x+dir*s*0.55,y:p.y+s*0.30},{x:p.x-dir*s*0.5,y:p.y+s*0.30}], '#5a3d26');
+    poly(ctx, [{x:p.x,y:p.y-s*1.55},{x:p.x,y:p.y-s*0.08},{x:p.x+dir*s*0.78,y:p.y-s*0.12}], '#fff3d6');
+    poly(ctx, [{x:p.x-dir*s*0.06,y:p.y-s*1.3},{x:p.x-dir*s*0.06,y:p.y-s*0.1},{x:p.x-dir*s*0.62,y:p.y-s*0.14}], '#f2ddb1');
+    ctx.strokeStyle = '#3d2a1a'; ctx.lineWidth = Math.max(1, s*0.06);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y - s*1.6); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.fillStyle = '#c65b3a'; ctx.beginPath();
+    ctx.moveTo(p.x, p.y - s*1.6); ctx.lineTo(p.x + dir*s*0.42, p.y - s*1.46); ctx.lineTo(p.x, p.y - s*1.34);
+    ctx.closePath(); ctx.fill();
+  }
+}
 // Thermals: a rising ribbon spiral + circling birds + cumulus cap. Shape is
 // deliberately unlike a ring. Leg 3 cues are fainter (birds/cloud only).
 function drawThermals(ctx, cam, leg, state, t) {
@@ -757,6 +800,19 @@ function drawThermals(ctx, cam, leg, state, t) {
     const cs = Math.min(92, Math.max(20, th.r * top.s * 0.72));
     const bob = Math.sin(t * 0.35 + th.x * 0.01) * cs * 0.03;
     facetedCloud(ctx, top.x, top.y + bob, cs, 700 + Math.round(th.x), 0.55 + 0.42 * faint, 1);
+    // visible lift column: faceted translucent ribbons rising sea->cloud,
+    // same flat-value language; the mechanic must be seen working.
+    ctx.save();
+    for (let k = 0; k < 16; k += 1) {
+      const fr = k / 16, ang = fr * 7.5 + t * 1.2;
+      const a0 = 20 + fr * 500;
+      const p1 = project(cam, cx + Math.cos(ang) * th.r * 0.62, a0, cz + Math.sin(ang) * th.r * 0.62);
+      const p2 = project(cam, cx + Math.cos(ang + 0.55) * th.r * 0.55, a0 + 46, cz + Math.sin(ang + 0.55) * th.r * 0.55);
+      const p3 = project(cam, cx + Math.cos(ang + 1.15) * th.r * 0.62, a0 + 20, cz + Math.sin(ang + 1.15) * th.r * 0.62);
+      if (!p1 || !p2 || !p3 || p1.depth < 220) continue;
+      poly(ctx, [p1, p2, p3], k % 2 ? `rgba(255,217,138,${0.34*faint})` : `rgba(255,243,214,${0.40*faint})`);
+    }
+    ctx.restore();
     // ribbon spiral
     ctx.save(); ctx.globalAlpha = 0.75 * faint;
     for (let k = 0; k < 26; k += 1) {
@@ -839,7 +895,7 @@ function drawLandingStrip(ctx, cam, leg, t) {
   const a = project(cam, L.x, 6, L.z + 120), b = project(cam, L.x, 6, L.z - 120);
   if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
   ctx.setLineDash([]);
-  for (let i = 0; i < 6; i += 1) { // beacon lamps down both edges
+  for (let i = 0; i < 11; i += 1) { // beacon lamps down both edges
     for (const side of [-1, 1]) {
       const p = project(cam, L.x + side * 30, 10, L.z + 120 - i * 48);
       if (!p) continue;
