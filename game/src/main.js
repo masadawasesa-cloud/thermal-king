@@ -262,7 +262,7 @@ function frame(now) {
 }
 
 // ---- Screenshot staging: deterministic real states for the jury shots.
-// ?shot=cover|title|map|debrief renders the game's own code in that
+// ?shot=cover|title|map|thermal renders the game's own code in that
 // state; nothing is composited or borrowed.
 function stageShot(kind) {
   if (kind === 'title') { showTitle(); clock = 4; return; }
@@ -286,6 +286,37 @@ function stageShot(kind) {
       rival.x = 215; rival.z = -560; rival.alt = 344;
       rival.heading = 352; rival.bank = -0.3; rival.speed = 47;
     }
+    state.events.length = 0;
+    clock = state.time;
+    ui.updateHud(state);
+    drawMiniMap(miniMap, state, rival);
+    document.getElementById('hudToast').classList.remove('on');
+    return;
+  }
+  if (kind === 'thermal') {
+    startLeg(0);
+    // Banked in the Warm Stair core, flown there through the real model:
+    // east of the column heading north, left bank circling the lift, so
+    // the netto vario on the HUD is the model's own positive reading.
+    state.x = 235; state.z = -520; state.alt = 322; state.heading = 4;
+    state.speed = 46; state.condition = 97;
+    let bonus = 0;
+    for (const ring of state.rings) {
+      if (ring.mandatory && ring.id.endsWith('route-1')) ring.passed = true;
+      if (ring.mandatory && ring.id.endsWith('route-2')) ring.passed = true;
+      if (ring.mandatory && ring.id.endsWith('route-3')) ring.passed = true;
+      if (!ring.mandatory && bonus < 2) { ring.passed = true; bonus += 1; }
+    }
+    for (let i = 0; i < 110; i += 1) {
+      stepFlight(state, { bank: -0.8, pitch: 0.04 }, 1 / 60);
+      if (rival) stepRival(rival, state, 1 / 60);
+    }
+    state.time = 96; state.score = 640;
+    if (rival) {
+      rival.x = state.x - 190; rival.z = state.z - 400; rival.alt = state.alt + 24;
+      rival.heading = 332; rival.bank = -0.4; rival.speed = 47;
+    }
+    paused = true; // hold the staged moment; no pause overlay
     state.events.length = 0;
     clock = state.time;
     ui.updateHud(state);
