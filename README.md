@@ -1,4 +1,4 @@
-# THERMAL KING: 12 islands, 3 legs, 8 ornithopters, 96 rings — dive for speed, center the lift, land intact
+# THERMAL KING: dive for speed, center the lift, land intact — 12 islands, 3 legs, 8 ornithopters, 96 rings
 
 [![Competition](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 [![Rank](https://make.fun/badge/best-flight-game-20261219-1200/masadawasesa-cloud/thermal-king/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
