@@ -1,18 +1,101 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>THERMAL KING — Dive for speed, center the lift, land intact</title>
-<style>
-  html, body { margin:0; height:100%; overflow:hidden; background:#0b2e3a; }
-  #game { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
-  #status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#135d63">
+  <meta name="description" content="Trade altitude for speed. Center the lift. Land intact.">
+  <title>THERMAL KING — Ride the Rising Air</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<canvas id="game" aria-label="Thermal King: pedal ornithopter flight game. A D bank, W S pitch, Space pedal, Shift fold, F spoiler."></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+  <main id="app" class="app">
+    <canvas id="worldCanvas" aria-label="Illustrated flight over the Thermal Archipelago"></canvas>
+    <div class="scene-vignette" aria-hidden="true"></div>
+    <div id="screenRoot" class="screen-root"></div>
+
+    <section id="flightHUD" class="flight-hud" hidden aria-label="Flight instruments">
+      <section class="flight-summary" aria-label="Mission progress">
+        <button class="hud-pause" data-action="pause" aria-label="Pause flight">Ⅱ</button>
+        <strong id="hudLegLabel" class="hud-leg-label">LEG 1 · EMBERFALL NARROWS</strong>
+        <div id="hudMissionRoute" class="hud-mission-route">Emberfall → Gullspire · golden afternoon</div>
+        <div class="hud-progress-row">
+          <span id="hudRouteCount">ROUTE 0/8</span>
+          <span id="hudBonusCount">BONUS 0/24</span>
+          <span id="hudRingCount">RINGS 0/32</span>
+        </div>
+        <div class="hud-score-row">
+          <span>TIME <b id="hudTime">00:00</b></span>
+          <span>SCORE <b id="hudScore">0</b></span>
+        </div>
+      </section>
+
+      <section class="flight-compass" aria-label="Heading compass">
+        <div class="compass-window"><div id="compassTape" class="compass-tape" aria-hidden="true"></div></div>
+        <div class="compass-readout">HDG <strong id="hudHeading">000° N</strong></div>
+      </section>
+
+      <section class="flight-minimap" aria-label="Active leg minimap">
+        <header><span>MINIMAP · ACTIVE LEG</span><b id="mapWindLabel">LEG 1 / 3</b></header>
+        <canvas id="miniMap" width="448" height="184" aria-label="Archipelago chart with the current route and aircraft position"></canvas>
+      </section>
+
+      <section class="next-route-card" aria-label="Next route gate">
+        <span>NEXT ROUTE · <b id="hudRingType">SPEED</b></span>
+        <strong id="hudObjective">FIRST EMBER</strong>
+        <small id="hudDistance">241 M · REQUIRED</small>
+      </section>
+
+      <section class="flight-speed-panel" aria-label="Airspeed and altitude">
+        <div class="instrument-block">
+          <span class="hud-label">AIRSPEED</span>
+          <div class="speed-number"><strong id="hudSpeed">42</strong><small>km/h</small></div>
+          <div class="speed-meter"><i id="speedMeter"></i></div>
+          <small class="speed-limits">STALL <b id="hudStall">29</b> · VNE <b id="hudVne">86</b></small>
+        </div>
+        <div class="instrument-altitude">
+          <span class="hud-label">ALTITUDE</span>
+          <div class="altitude-number"><strong id="hudAltitude">300</strong><small>m</small></div>
+        </div>
+      </section>
+
+      <section class="flight-vario-panel" aria-label="Vario and airframe condition">
+        <span class="hud-label">VARIO (netto)</span>
+        <div class="vario-number"><strong id="hudVario">−0.7</strong><small>m/s</small></div>
+        <div class="vario-meter"><i id="varioMeter"></i></div>
+        <small id="varioCue" class="vario-cue">sinking · find rising air</small>
+        <div class="airframe-heading"><span>AIRFRAME</span><b id="hudConditionText">INTACT 100%</b></div>
+        <div class="condition-meter"><i id="conditionMeter"></i></div>
+        <small class="wind-line"><span id="hudWind">WIND 2 KT FROM 250°</span> · TRACK <b id="hudGroundTrack">000°</b></small>
+        <small id="hudPedal" class="pedal-state">PEDAL READY</small>
+      </section>
+
+      <div class="flight-objective-pill">
+        <strong>DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT</strong>
+        <span id="hudWingLabel">WING: SPREAD</span>
+      </div>
+      <div id="hudToast" class="hud-toast" aria-live="polite"></div>
+
+      <div class="touch-controls" aria-label="Touch flight controls">
+        <div class="touch-group">
+          <button data-hold="bankLeft" aria-label="Bank left">◀</button>
+          <button data-hold="bankRight" aria-label="Bank right">▶</button>
+        </div>
+        <div class="touch-group">
+          <button data-hold="pitchUp" aria-label="Pitch up">▲</button>
+          <button data-hold="pitchDown" aria-label="Pitch down">▼</button>
+        </div>
+        <div class="touch-group touch-modes">
+          <button data-hold="pedal" aria-label="Pedal">PEDAL</button>
+          <button data-hold="fold" aria-label="Fold wing">FOLD</button>
+          <button data-hold="spoiler" aria-label="Spoiler">SPOILER</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="modalRoot" class="modal-root"></div>
+    <div id="screenReaderStatus" class="sr-only" aria-live="polite"></div>
+  </main>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>

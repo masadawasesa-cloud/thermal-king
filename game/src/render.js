@@ -638,7 +638,8 @@ function drawIsland(ctx, cam, isl, dist, t, hazeCol) {
       plumeLayer(0.45, `rgba(226,208,198,${smokeA})`);
     }
   }
-  if (isl.id === 'lanternreef') drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF); // distant headland only — never on the foreground island (Denny: sticker)
+  // No lighthouse: Denny ruled it reads pasted-on wherever it stands
+  // (19-20 Dec), so Lantern Reef stays a plain reef atoll in every frame.
 }
 
 function drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF) {

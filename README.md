@@ -20,12 +20,13 @@ landing.
   downwind; chase the core, not the cloud), Stormgate Return (crosswind,
   a tired wing, faint bird-and-cloud lift cues). The campaign map marks
   only the 3 flyable routes; the other islands are charted landmarks.
-- **96 working rings, 32 per leg** — 12 speed + 10 thermal + 10 approach,
-  14 mandatory route rings in sequence and 18 optional bonus rings
-  (dashed), each named, with clean-center bonuses.
+- **96 working rings, 32 per leg** — 8 mandatory route gates in sequence
+  and 24 optional bonus rings off the line, each named, with
+  clean-centre bonuses. A rival ornithopter flies the same leg in frame.
 - **8 selectable ornithopters, 3 handling profiles** (Lift / Swift /
-  Stout). Craft sharing a profile are labelled liveries in the hangar —
-  no invented per-variant stats.
+  Stout): Emberwing, Tideglass, Cloudloom, Windneedle, Dawnrunner,
+  Reedskipper, Basalt Ward, Stormwright. Craft sharing a profile are
+  labelled liveries in the hangar — no invented per-variant stats.
 - **Energy-coherent arcade physics** — honest human-powered speeds
   (cruise 36–46 km/h, stall in the twenties, VNE under 100), sink polar,
   stall that rises with bank, netto variometer with sound, pedal effort
@@ -74,3 +75,10 @@ node serve.ts        # then open http://localhost:8080
 
 Original names, art and sounds made for this game. MIT licensed; see
 `LICENSE`.
+
+## Credit
+
+Design adopted from sana's THERMAL_KING package, supplied by Denny on
+20 Dec 2026 and rebuilt in the recorded build session with four fixes:
+no pasted-on lighthouse, unclipped altitude readout, a debrief over the
+living scene, and a 176 KB download with jury screenshots under the cap.
