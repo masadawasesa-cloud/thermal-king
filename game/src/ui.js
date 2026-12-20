@@ -75,7 +75,7 @@ const GAUGES = [
   { key: 'vario', label: 'VARIO', unit: 'M/S' },
   { key: 'heading', label: 'HEADING', unit: '' },
   { key: 'wing', label: 'WING', unit: '%' },
-  { key: 'pedal', label: 'PEDAL', unit: '%' },
+  { key: 'pedal', label: 'PEDAL RESERVE', unit: '%' },
 ];
 function gaugeTicks(key) {
   let out = '';
@@ -129,7 +129,7 @@ export function bannerFor(state, rival, parts) {
   const nextDist = next ? Math.hypot(state.x - next.x, state.z - next.z) : Infinity;
   const stand = rivalStanding(state, rival);
   if (worst.value < 55 || state.condition < 62) {
-    return { cls: 'bad', text: `⚠ ${worst.label} TORN ${Math.round(worst.value)}% — PATCH OR PRESS ON` };
+    return { cls: 'bad', text: `⚠ ${worst.label} AT ${Math.round(worst.value)}% — TORN, PATCH OR PRESS ON` };
   }
   if (state.buffet > 0.15) return { cls: 'bad', text: 'STALL — NOSE DOWN, WINGS LEVEL' };
   if (!next && landDist < 900) {
@@ -162,7 +162,7 @@ export function goalsHtml(state, rival, parts) {
     [bonus >= 6, `BONUS RINGS ${bonus}/24`, bonus >= 6 ? 'BANKED' : 'OFF THE LINE'],
     [state.thermalCoreSeconds >= 5,
       `CENTER THERMAL ${state.thermalCoreSeconds.toFixed(0)}S CORE`,
-      state.vario > 0.4 ? `+${state.vario.toFixed(1)} M/S` : 'FIND LIFT'],
+      state.thermalCoreSeconds >= 5 ? 'CORE BANKED' : state.vario > 0.4 ? `+${state.vario.toFixed(1)} M/S` : 'FIND LIFT'],
     [!!stand && !stand.ahead,
       stand ? `RIVAL ${stand.ahead ? 'AHEAD' : 'BEHIND'} ${stand.dist} M` : 'RIVAL —',
       stand ? `RIVAL ROUTE ${stand.route}/8` : ''],
@@ -326,7 +326,7 @@ export class GameUI {
     const banner = !term.safe
       ? { cls: 'bad', text: `${term.grade} — ${term.reason}` }
       : worst.value < 55
-        ? { cls: 'bad', text: `⚠ ${worst.label} TORN ${Math.round(worst.value)}% — PATCH OR PRESS ON` }
+        ? { cls: 'bad', text: `⚠ ${worst.label} AT ${Math.round(worst.value)}% — TORN, PATCH OR PRESS ON` }
         : ctx.campaign && !LEGS[leg.id]
           ? { cls: 'good', text: `LANDED INTACT ${d.conditionEnd}% — CAMPAIGN COMPLETE · 3 LEGS FLOWN` }
           : { cls: 'good', text: `LANDED INTACT ${d.conditionEnd}% — ${d.route}/8 GATES · ${d.bonus} BONUS RINGS` };
@@ -360,7 +360,6 @@ export class GameUI {
           </div>
           <div class="debrief-ledger">
             <div><small>FLIGHT TIME</small><b>${fmtTime(d.time)}</b></div>
-            <div><small>SCORE</small><b>${d.score.toLocaleString()}</b></div>
             <div><small>AIRFRAME</small><b>${d.conditionEnd}%</b></div>
             <div><small>MAX AIRSPEED</small><b>${d.maxSpeed} <i>KM/H</i></b></div>
             <div><small>ROUTE GATES</small><b>${d.route}/${d.routeTotal}</b></div>

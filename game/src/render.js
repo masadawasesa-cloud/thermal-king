@@ -116,9 +116,9 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
   // one lobe: 11-point near-ellipse, straight segments, flat fill
   const lobe = (x, y, rx, ry, so, fill) => {
     ctx.fillStyle = fill; ctx.beginPath();
-    for (let k = 0; k < 11; k += 1) {
-      const a = k / 11 * Math.PI * 2;
-      const rr = 0.94 + seeded(seed + so + k * 3) * 0.12;
+    for (let k = 0; k < 8; k += 1) {
+      const a = k / 8 * Math.PI * 2;
+      const rr = 0.86 + seeded(seed + so + k * 3) * 0.28;
       const px = cx + (x + Math.cos(a) * rx * rr) * cs;
       const py = cy + (y + Math.sin(a) * ry * rr) * flat * cs;
       k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
@@ -140,9 +140,9 @@ function facetedCloud(ctx, cx, cy, cs, seed, alpha, flat=1) {
       lobe(x+J(80+i), y+J(100+i,0.06), rx, ry, 240+i*23, `rgba(250,232,200,${alpha})`));
   // crown lobe, sunlit warm, rounded — never a peak
   lobe(-0.06+J(120,0.06), -0.72+J(140,0.04), 0.44, 0.34, 320,
-       `rgba(255,243,216,${alpha})`);
+       `rgba(248,228,192,${alpha})`);
   lobe(0.42+J(160,0.06), -0.58+J(180,0.04), 0.34, 0.27, 360,
-       `rgba(252,236,204,${alpha})`);
+       `rgba(242,218,184,${alpha})`);
   // cool shadow plane on right flank, flat, like island shadow faces
   lobe(0.78+J(200,0.05), 0.02, 0.34, 0.30, 400, `rgba(228,206,198,${alpha*0.60})`);
   // sheared wispy tails, thin flat lobes fading into sky
@@ -746,7 +746,7 @@ function drawLighthouse(ctx, cam, isl, t, hazeCol, hazeF) {
 // Living sea: faceted sailboats with wakes along the channel and reef
 // shallows — busy world, same flat-value language, deterministic places.
 function drawReefPatches(ctx, cam, leg) {
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     const seg = leg.points[i % (leg.points.length - 1)];
     const x = seg[0] + (seeded(i * 31 + leg.id) - 0.5) * 1500;
     const z = seg[1] - seeded(i * 17 + 3) * 700;
@@ -760,7 +760,7 @@ function drawReefPatches(ctx, cam, leg) {
   }
 }
 function drawBoats(ctx, cam, leg, t) {
-  for (let i = 0; i < 9; i += 1) {
+  for (let i = 0; i < 15; i += 1) {
     const seg = leg.points[i % (leg.points.length - 1)];
     const drift = Math.sin(t * 0.05 + i * 2.1) * 60;
     const x = seg[0] + (seeded(i * 41 + leg.id * 3) - 0.5) * 620 + drift;
@@ -799,40 +799,52 @@ function drawThermals(ctx, cam, leg, state, t) {
     // a flat-ish but irregular grey base — never a smooth white plate.
     const cs = Math.min(92, Math.max(20, th.r * top.s * 0.72));
     const bob = Math.sin(t * 0.35 + th.x * 0.01) * cs * 0.03;
-    facetedCloud(ctx, top.x, top.y + bob, cs, 700 + Math.round(th.x), 0.55 + 0.42 * faint, 1);
+    facetedCloud(ctx, top.x, top.y + bob, cs, 700 + Math.round(th.x), 0.38 + 0.34 * faint, 1);
+    // core pillar: broad golden faceted bands sea->cloud so the lift
+    // reads even when the aircraft is inside it (cover frame).
+    if (base.depth > 120) {
+      const pw = Math.min(120, Math.max(14, th.r * base.s * 0.9));
+      for (let k = 0; k < 7; k += 1) {
+        const fr = k / 7, y0 = base.y + (top.y - base.y) * fr, y1 = base.y + (top.y - base.y) * (fr + 1 / 7);
+        const sway = Math.sin(fr * 5 + t * 1.2) * pw * 0.16;
+        poly(ctx, [{x:base.x-pw/2+sway,y:y0},{x:base.x+pw/2+sway,y:y0},
+                   {x:base.x+pw*0.34+sway*1.4,y:y1},{x:base.x-pw*0.34+sway*1.4,y:y1}],
+             k % 2 ? `rgba(255,196,92,${0.16*faint})` : `rgba(255,232,180,${0.22*faint})`);
+      }
+    }
     // visible lift column: faceted translucent ribbons rising sea->cloud,
     // same flat-value language; the mechanic must be seen working.
     ctx.save();
-    for (let k = 0; k < 16; k += 1) {
-      const fr = k / 16, ang = fr * 7.5 + t * 1.2;
+    for (let k = 0; k < 24; k += 1) {
+      const fr = k / 24, ang = fr * 7.5 + t * 1.2;
       const a0 = 20 + fr * 500;
       const p1 = project(cam, cx + Math.cos(ang) * th.r * 0.62, a0, cz + Math.sin(ang) * th.r * 0.62);
       const p2 = project(cam, cx + Math.cos(ang + 0.55) * th.r * 0.55, a0 + 46, cz + Math.sin(ang + 0.55) * th.r * 0.55);
       const p3 = project(cam, cx + Math.cos(ang + 1.15) * th.r * 0.62, a0 + 20, cz + Math.sin(ang + 1.15) * th.r * 0.62);
       if (!p1 || !p2 || !p3 || p1.depth < 55) continue;
-      poly(ctx, [p1, p2, p3], k % 2 ? `rgba(255,217,138,${0.34*faint})` : `rgba(255,243,214,${0.40*faint})`);
+      poly(ctx, [p1, p2, p3], k % 2 ? `rgba(255,196,92,${0.52*faint})` : `rgba(255,232,180,${0.58*faint})`);
     }
     ctx.restore();
     // ribbon spiral
     ctx.save(); ctx.globalAlpha = 0.95 * faint;
-    for (let k = 0; k < 26; k += 1) {
-      const fr = k / 26, ang = fr * 9 + t * 1.6;
+    for (let k = 0; k < 36; k += 1) {
+      const fr = k / 36, ang = fr * 9 + t * 1.6;
       const alt = 30 + fr * 500;
       const p = project(cam, cx + Math.cos(ang) * th.r * 0.52, alt, cz + Math.sin(ang) * th.r * 0.52);
       if (!p || p.depth < 55) continue;
       ctx.fillStyle = k % 3 ? '#ffd98a' : '#fff3d6';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.min(20, Math.max(2.5, 24 * p.s)), Math.min(8, Math.max(1.5, 8 * p.s)), ang, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.min(30, Math.max(3.5, 34 * p.s)), Math.min(11, Math.max(2, 11 * p.s)), ang, 0, 7); ctx.fill();
     }
     ctx.restore();
     // Circling birds — filled flock silhouettes (body, head, tail fan, two
     // flapping wings), never black dashes. The lift cue never changes meaning.
-    for (let b = 0; b < 6; b += 1) {
+    for (let b = 0; b < 7; b += 1) {
       const ang = t * 0.42 + b * 0.92 + (b % 3) * 0.35;
       const rad = th.r * (0.34 + (b % 3) * 0.11);
       const alt = 318 + (b % 4) * 26 + Math.sin(t * 0.9 + b * 1.7) * 6;
       const p = project(cam, cx + Math.cos(ang) * rad, alt, cz + Math.sin(ang) * rad);
       if (!p || p.depth < 90) continue;
-      const s = Math.min(24, Math.max(8, 27 * p.s));       // half wingspan px
+      const s = Math.min(19, Math.max(7, 22 * p.s));       // half wingspan px
       const dir = Math.cos(ang) >= 0 ? -1 : 1;            // tangent: travel direction
       const flap = Math.sin(t * 5.2 + b * 1.93);          // -1 wings up, 1 down
       const tipY = -s * 0.52 * flap - s * 0.06;
@@ -1000,14 +1012,14 @@ export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
   ctx.scale(scale, scale * VIEW_SQUASH * (1 - Math.abs(pitch) * 0.07));
   const flap = f.wing === 'pedal' ? Math.sin(f.flapPhase * Math.PI * 2) : 0;
   const fold = f.wing === 'fold' ? 1 : 0;
-  const span = 300 - fold * 84;                       // half wingspan
+  const span = 288 - fold * 138;                       // half wingspan
   const flex = Math.sin(t * 2.3) * 3 + (f.speed - 46) * 0.05; // gentle wing flex under load
-  const tipY = -56 - flex + fold * 62 + flap * 58;    // dihedral / downstroke / feather sweep
-  const hingeY = -46 - flex * 0.5 + fold * 26 + flap * 20;
+  const tipY = -56 - flex + fold * 98 + flap * 58;    // dihedral / downstroke / feather sweep
+  const hingeY = -46 - flex * 0.5 + fold * 42 + flap * 20;
   // tail first (nearest camera, low in frame), then wings, then fuselage
   drawTail(ctx, craft, f);
   for (const side of [-1, 1]) drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t);
-  ctx.save(); ctx.scale(0.82, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
+  ctx.save(); ctx.scale(1.02, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
   drawRigging(ctx, span, hingeY, tipY, craft);
   ctx.restore();
   if (f.wing === 'fold' || f.speed > 66) drawSpeedLines(ctx, w, h, f, t);
@@ -1016,9 +1028,9 @@ export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
 // Wing geometry shared by membrane + rigging: root / hinge / tip stations.
 function wingStations(side, span, hingeY, tipY, fold) {
   return {
-    rootLE: [side * 20, -48], rootTE: [side * 24, 26],
-    hingeLE: [side * span * 0.47, hingeY], hingeTE: [side * span * 0.47, hingeY + 58 - fold * 12],
-    tipLE: [side * span, tipY], tipTE: [side * (span - 30), tipY + 34 - fold * 8],
+    rootLE: [side * 20, -48], rootTE: [side * 24, 42],
+    hingeLE: [side * span * 0.47, hingeY], hingeTE: [side * span * 0.47, hingeY + 74 - fold * 18],
+    tipLE: [side * span, tipY], tipTE: [side * (span - 30 - fold * 34), tipY + 46 - fold * 10],
   };
 }
 
@@ -1109,7 +1121,7 @@ function drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t) {
 
 function drawTail(ctx, craft, f) {
   // horizontal stabilizer + elevator on the slim tail post (nearest camera)
-  const ty = 122, half = 82;
+  const ty = 122, half = 98;
   ctx.beginPath();
   ctx.moveTo(-half, ty - 6);
   ctx.quadraticCurveTo(0, ty - 22, half, ty - 6);

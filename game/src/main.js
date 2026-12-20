@@ -339,21 +339,21 @@ function stageShot(kind) {
     // own positive reading; rival working the same air alongside,
     // next gate ahead. East of the column heading north, left bank.
     startLeg(0);
-    state.x = 215; state.z = -455; state.alt = 318; state.heading = 322;
+    state.x = 190; state.z = -448; state.alt = 318; state.heading = 332;
     state.speed = 47; state.condition = 94;
     parts = { lWing: 90, rWing: 96, tail: 95, pedal: 95 };
     markRings(3, 4, 2);
-    combo = 3; comboBest = 3; lastRingAt = 88;
+    combo = 3; comboBest = 3; lastRingAt = 88; state.pedalHeat = 0.16;
     for (let i = 0; i < 70; i += 1) {
       stepFlight(state, { bank: -0.85, pitch: 0.05 }, 1 / 60);
       if (rival) stepRival(rival, state, 1 / 60);
     }
-    state.time = 94; state.score = 1240;
+    state.time = 94; state.score = 1240; state.pedalHeat = 0.16;
     state.thermalCoreSeconds = Math.max(state.thermalCoreSeconds, 7.4);
     if (rival) {
       const hr = state.heading * Math.PI / 180;
-      rival.x = state.x + Math.sin(hr) * 270 - Math.cos(hr) * 70;
-      rival.z = state.z - Math.cos(hr) * 270 - Math.sin(hr) * 70;
+      rival.x = state.x + Math.sin(hr) * 340 - Math.cos(hr) * 40;
+      rival.z = state.z - Math.cos(hr) * 340 - Math.sin(hr) * 40;
       rival.alt = state.alt + 15;
       rival.heading = (state.heading + 348) % 360; rival.bank = -0.55; rival.speed = 46;
       markRivalRoute(rival, 3);
@@ -369,12 +369,12 @@ function stageShot(kind) {
     state.speed = 45; state.condition = 91;
     parts = { lWing: 89, rWing: 92, tail: 93, pedal: 90 };
     markRings(1, 3, 1);
-    combo = 2; comboBest = 2;
+    combo = 2; comboBest = 2; state.pedalHeat = 0.28;
     for (let i = 0; i < 230; i += 1) {
       stepFlight(state, { bank: 0.12, pitch: -1, fold: true }, 1 / 60);
       if (rival) stepRival(rival, state, 1 / 60);
     }
-    state.time = 52; state.score = 860;
+    state.time = 52; state.score = 860; state.pedalHeat = 0.28;
     if (rival) {
       const hr = state.heading * Math.PI / 180;
       rival.x = state.x + Math.sin(hr) * 380 + Math.cos(hr) * 70;
@@ -396,7 +396,7 @@ function stageShot(kind) {
     state.time = 214; state.score = 2385; state.maxSpeed = 81;
     state.condition = 58; state.conditionStart = 100;
     parts = { lWing: 42, rWing: 63, tail: 68, pedal: 59 };
-    state.thermalCoreSeconds = 16.8; state.peakVario = 2.6;
+    state.thermalCoreSeconds = 16.8; state.peakVario = 3.6;
     combo = 1; comboBest = 4;
     markRings(8, 9, 3);
     state.terminal = {
@@ -417,18 +417,18 @@ function stageShot(kind) {
     state.speed = 52; state.condition = 74; state.conditionStart = 88;
     parts = { lWing: 68, rWing: 79, tail: 76, pedal: 71 };
     markRings(7, 14, 6);
-    combo = 5; comboBest = 5; lastRingAt = 240;
+    combo = 5; comboBest = 5; lastRingAt = 240; state.pedalHeat = 0.36;
     for (let i = 0; i < 80; i += 1) {
       stepFlight(state, { bank: 0.55, pitch: -0.08 }, 1 / 60);
       if (rival) stepRival(rival, state, 1 / 60);
     }
-    state.time = 268; state.score = 4120; state.maxSpeed = 84;
+    state.time = 268; state.score = 4120; state.maxSpeed = 84; state.pedalHeat = 0.36;
     state.thermalCoreSeconds = Math.max(state.thermalCoreSeconds, 21.5);
     state.peakVario = 3.1;
     if (rival) {
       const hr = state.heading * Math.PI / 180;
-      rival.x = state.x + Math.sin(hr) * 260 + Math.cos(hr) * 80;
-      rival.z = state.z - Math.cos(hr) * 260 + Math.sin(hr) * 80;
+      rival.x = state.x + Math.sin(hr) * 310 + Math.cos(hr) * 35;
+      rival.z = state.z - Math.cos(hr) * 310 + Math.sin(hr) * 35;
       rival.alt = state.alt + 22; rival.heading = 352; rival.bank = 0.4; rival.speed = 50;
       markRivalRoute(rival, 7);
     }
