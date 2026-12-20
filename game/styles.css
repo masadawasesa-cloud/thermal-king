@@ -97,8 +97,7 @@ button { font: inherit; color: inherit; }
 .map-screen {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   padding: 18px 34px 22px;
-  background: linear-gradient(180deg, rgba(247, 214, 150, 0.30), transparent 34%,
-    transparent 62%, rgba(6, 42, 50, 0.35));
+  background: linear-gradient(180deg, #f7d896 0%, #f3cf8e 42%, #7fb3a4 58%, #14525e 78%, #0c4753 100%);
 }
 .map-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 .map-head h1 {
@@ -121,7 +120,7 @@ button { font: inherit; color: inherit; }
 }
 .atlas-panel {
   background:
-    repeating-radial-gradient(ellipse 90px 16px at 20% 30%, transparent 60px, rgba(127,224,195,0.10) 61px, transparent 63px),
+    repeating-linear-gradient(180deg, transparent 0 34px, rgba(127,224,195,0.13) 35px, transparent 37px),
     linear-gradient(180deg, #17707a, #0f5560 55%, #0c4753);
 }
 .atlas-caption {
@@ -136,7 +135,7 @@ button { font: inherit; color: inherit; }
   position: absolute; transform: translate(-50%, -78%);
   display: flex; flex-direction: column; align-items: center; pointer-events: none;
 }
-.atlas-island .island-glyph { width: 92px; height: 72px; }
+.atlas-island .island-glyph { width: 116px; height: 90px; }
 .atlas-island span {
   margin-top: -14px; font-weight: 900; font-size: 15px; color: #fff8e9;
   text-shadow: 0 1px 4px rgba(3, 18, 21, 0.85);
@@ -189,7 +188,7 @@ button { font: inherit; color: inherit; }
   border: 2px solid rgba(71, 74, 48, 0.9); border-radius: 15px;
   background: rgba(7, 34, 40, 0.82); padding: 13px 18px 11px;
 }
-.leg-brief h3 { margin: 0; color: var(--gold); font-size: clamp(15px, 1.8vw, 21px); font-weight: 900; }
+.leg-brief h3 { margin: 0; color: var(--gold); font-size: clamp(14px, 1.55vw, 20px); font-weight: 900; white-space: nowrap; }
 .leg-brief p { margin: 5px 0 4px; font-weight: 700; font-size: 14px; }
 .leg-brief small { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); }
 .leg-actions { display: flex; flex-direction: column; gap: 9px; justify-content: center; }
@@ -473,3 +472,7 @@ button { font: inherit; color: inherit; }
   .debrief-result { grid-template-columns: 104px 1fr; }
   .title-cta { bottom: 84px; height: 60px; font-size: 26px; }
 }
+
+.atlas-routes{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.atlas-routes path{fill:none;stroke:#f4c95d;stroke-width:.55;stroke-dasharray:1.6 1.4;stroke-linecap:round;opacity:.9}
+.atlas-island{z-index:2}

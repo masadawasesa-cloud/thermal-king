@@ -7,18 +7,18 @@
 // optional bonus rings, each named with a category and a pass rule.
 
 export const ISLANDS = [
-  { id: 'emberfall', name: 'Emberfall', role: 'Basalt narrows', mx: 150, my: 470, x: -520, z: -300, r: 430, h: 210, kind: 'volcano' },
-  { id: 'gullspire', name: 'Gullspire', role: 'Beacon isle', mx: 300, my: 360, x: 560, z: -1500, r: 300, h: 260, kind: 'spire' },
-  { id: 'saltmother', name: 'Saltmother', role: 'Lagoon shelf', mx: 430, my: 500, x: -700, z: -2600, r: 520, h: 90, kind: 'atoll' },
-  { id: 'vexhollow', name: 'Vex Hollow', role: 'Basalt headland', mx: 250, my: 230, x: 900, z: -3300, r: 380, h: 300, kind: 'basalt' },
-  { id: 'lanternreef', name: 'Lantern Reef', role: 'Reef atoll', mx: 560, my: 330, x: -350, z: -4200, r: 340, h: 70, kind: 'reef' },
-  { id: 'ashencrown', name: 'Ashen Crown', role: 'High basalt crown', mx: 700, my: 480, x: 750, z: -5000, r: 460, h: 320, kind: 'volcano' },
-  { id: 'windmarket', name: 'Windmarket', role: 'Warm green shelf', mx: 820, my: 350, x: -900, z: -5800, r: 360, h: 120, kind: 'green' },
-  { id: 'thetwins', name: 'The Twins', role: 'Twin basalt peaks', mx: 640, my: 210, x: 500, z: -6600, r: 400, h: 280, kind: 'twin' },
-  { id: 'glasswater', name: 'Glasswater', role: 'Outer atoll', mx: 470, my: 120, x: -600, z: -7400, r: 420, h: 60, kind: 'atoll' },
-  { id: 'stormgate', name: 'Stormgate', role: 'Beacon runway', mx: 830, my: 160, x: 350, z: -8200, r: 480, h: 240, kind: 'basalt' },
-  { id: 'kingsroost', name: 'Kingsroost', role: 'Outer spire', mx: 910, my: 300, x: 1500, z: -7000, r: 380, h: 340, kind: 'spire' },
-  { id: 'throne', name: 'Thermal Throne', role: 'Northern volcano', mx: 900, my: 90, x: 1400, z: -9000, r: 520, h: 380, kind: 'volcano' },
+  { id: 'emberfall', name: 'Emberfall', role: 'Basalt narrows', mx: 148, my: 500, x: -520, z: -300, r: 430, h: 210, kind: 'volcano' },
+  { id: 'gullspire', name: 'Gullspire', role: 'Beacon isle', mx: 296, my: 415, x: 560, z: -1500, r: 300, h: 260, kind: 'spire' },
+  { id: 'saltmother', name: 'Saltmother', role: 'Lagoon shelf', mx: 433, my: 537, x: -700, z: -2600, r: 520, h: 90, kind: 'atoll' },
+  { id: 'vexhollow', name: 'Vex Hollow', role: 'Basalt headland', mx: 239, my: 293, x: 900, z: -3300, r: 380, h: 300, kind: 'basalt' },
+  { id: 'lanternreef', name: 'Lantern Reef', role: 'Reef atoll', mx: 536, my: 378, x: -350, z: -4200, r: 340, h: 70, kind: 'reef' },
+  { id: 'ashencrown', name: 'Ashen Crown', role: 'High basalt crown', mx: 695, my: 500, x: 750, z: -5000, r: 460, h: 320, kind: 'volcano' },
+  { id: 'windmarket', name: 'Windmarket', role: 'Warm green shelf', mx: 775, my: 384, x: -900, z: -5800, r: 360, h: 120, kind: 'green' },
+  { id: 'thetwins', name: 'The Twins', role: 'Twin basalt peaks', mx: 616, my: 268, x: 500, z: -6600, r: 400, h: 280, kind: 'twin' },
+  { id: 'glasswater', name: 'Glasswater', role: 'Outer atoll', mx: 467, my: 189, x: -600, z: -7400, r: 420, h: 60, kind: 'atoll' },
+  { id: 'stormgate', name: 'Stormgate', role: 'Beacon runway', mx: 787, my: 207, x: 350, z: -8200, r: 480, h: 240, kind: 'basalt' },
+  { id: 'kingsroost', name: 'Kingsroost', role: 'Outer spire', mx: 855, my: 329, x: 1500, z: -7000, r: 380, h: 340, kind: 'spire' },
+  { id: 'throne', name: 'Thermal Throne', role: 'Northern volcano', mx: 844, my: 134, x: 1400, z: -9000, r: 520, h: 380, kind: 'volcano' },
 ];
 
 // Three handling profiles, honest human-powered numbers: cruise in the

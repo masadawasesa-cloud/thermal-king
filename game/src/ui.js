@@ -16,18 +16,24 @@ export const compassName = hdg => COMPASS[Math.round(hdg / 45) % 8];
 // Island silhouettes for the atlas, drawn from each island's kind so the
 // chart reads as the same archipelago the pilot flies over.
 function islandGlyph(isl) {
-  const peak = isl.kind === 'atoll' || isl.kind === 'reef';
-  const h = peak ? 16 : 44 + (isl.h % 30);
-  const w = 34 + (isl.r % 40) / 2;
-  const body = peak
-    ? `M ${-w} 0 Q ${-w * 0.4} ${-h} 0 ${-h * 0.8} Q ${w * 0.5} ${-h * 1.1} ${w} 0 Z`
-    : `M ${-w} 0 L ${-w * 0.45} ${-h * 0.72} L ${-w * 0.12} ${-h} L ${w * 0.3} ${-h * 0.6} L ${w} 0 Z`;
-  const cap = peak ? '' :
-    `<path d="M ${-w * 0.3} ${-h * 0.82} L ${-w * 0.12} ${-h} L ${w * 0.08} ${-h * 0.78} L 0 ${-h * 0.66} Z" fill="#e8d9ae"/>`;
+  const atoll = isl.kind === 'atoll' || isl.kind === 'reef' || isl.kind === 'green';
+  if (atoll) return `<svg class="island-glyph" viewBox="-60 -90 120 95" aria-hidden="true">
+    <ellipse cx="0" cy="2" rx="46" ry="9" fill="rgba(127,224,195,0.4)"/>
+    <path d="M-42 0 Q-30 -18 -8 -20 Q14 -24 30 -14 Q44 -6 42 0 Q20 7 -42 0Z" fill="#8a9a5b"/>
+    <path d="M-42 0 Q-20 -8 0 -7 Q24 -8 42 0 Q20 7 -42 0Z" fill="#d9c58f"/>
+    <path d="M-28 -12 Q-8 -20 12 -16 Q-4 -10 -28 -12Z" fill="#a8b878"/>
+    <circle cx="2" cy="-9" r="3" fill="#ffd76e"/></svg>`;
+  const twin = isl.kind === 'twin';
   return `<svg class="island-glyph" viewBox="-60 -90 120 95" aria-hidden="true">
-    <ellipse cx="0" cy="2" rx="${w + 9}" ry="6" fill="rgba(127,224,195,0.35)"/>
-    <path d="${body}" fill="#7a6a4a"/><path d="${body}" fill="rgba(90,120,70,0.55)" transform="translate(0 3) scale(0.92 0.8)"/>
-    ${cap}<circle cx="0" cy="-4" r="3" fill="#ffd76e"/></svg>`;
+    <ellipse cx="0" cy="3" rx="48" ry="8" fill="rgba(127,224,195,0.35)"/>
+    <path d="M-44 0 L-30 -34 L-18 -22 L-6 -58 L4 -38 L14 -52 L26 -26 L44 0Z" fill="#6d5a40"/>
+    <path d="M-44 0 L-30 -34 L-18 -22 L-12 0Z" fill="#8a7a52"/>
+    <path d="M-6 -58 L4 -38 L14 -52 L20 -30 L8 0 L-12 0Z" fill="#54432e"/>
+    <path d="M-30 -34 L-18 -22 L-24 -8 L-38 0Z" fill="#7d8f57"/>
+    <path d="M14 -52 L26 -26 L44 0 L20 0Z" fill="#97855e"/>
+    <path d="M-13 -46 L-6 -58 L1 -44 L-4 -38Z" fill="#e8d9ae"/>
+    ${twin?'<path d="M8 -42 L14 -52 L20 -40 L14 -34Z" fill="#e8d9ae"/>':''}
+    <circle cx="0" cy="-6" r="3" fill="#ffd76e"/></svg>`;
 }
 
 function craftGlyph(craft) {
@@ -115,7 +121,7 @@ export class GameUI {
     const routeDots = LEGS.map((l, i) => {
       const from = ISLANDS.find(s => s.name === l.from);
       const to = ISLANDS.find(s => s.name === l.to);
-      const mx = (from.mx + to.mx) / 2 / 11.4, my = (from.my + to.my) / 2 / 6.1;
+      const bp=[[17,68],[35,64],[56,54]][i]; const mx=bp[0], my=bp[1];
       return `<button class="route-badge ${i === ctx.legIndex ? 'on' : ''}"
         style="left:${mx}%;top:${my}%" data-leg="${i}" aria-label="Leg ${i + 1}">${i + 1}</button>`;
     }).join('');
@@ -145,7 +151,9 @@ export class GameUI {
         <div class="atlas-panel">
           <span class="atlas-caption">CHARTED WATERS / NORTH IS UP</span>
           <span class="atlas-north">N ↑</span>
-          ${islands}${routeDots}
+          <svg class="atlas-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M13 82 Q19 74 26 68" /><path d="M38 88 Q42 74 47 62" />
+          <path d="M61 82 Q62 58 69 34" /></svg>${islands}${routeDots}
           <div class="atlas-legend"><i class="dot gold"></i> PLAYABLE FLIGHT LEG
             <i class="dot pale"></i> CHARTED LANDMARK
             <em>THE OTHER ISLANDS ARE LANDMARKS</em></div>
@@ -155,7 +163,7 @@ export class GameUI {
           <p>3 handling profiles · same-profile craft are liveries</p>
           <div class="craft-grid">${cards}</div>
           <p class="craft-line"><b>${ctx.craft.name}:</b>
-            <span>${PROFILES[ctx.craft.profile].summary}.</span> ${ctx.craft.short}</p>
+            <span>${PROFILES[ctx.craft.profile].summary}.</span></p>
         </aside>
       </div>
       <footer class="map-foot">
