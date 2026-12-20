@@ -28,7 +28,7 @@ function drawRival(ctx, w, h, cam, rival, t) {
   if (!rival || rival.terminal) return;
   const p = project(cam, rival.x, rival.alt, rival.z);
   if (!p || p.depth > 2400) return;
-  const scale = clamp(150 / p.depth, 0.11, 0.30);
+  const scale = clamp(175 / p.depth, 0.13, 0.34);
   drawAircraft(ctx, w, h, poseOf(rival), rival.craft, t,
     { x: p.x, y: p.y, scale });
 }

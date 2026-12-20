@@ -476,3 +476,175 @@ button { font: inherit; color: inherit; }
 .atlas-routes{position:absolute;inset:0;width:100%;height:100%;z-index:1}
 .atlas-routes path{fill:none;stroke:#f4c95d;stroke-width:.55;stroke-dasharray:1.6 1.4;stroke-linecap:round;opacity:.9}
 .atlas-island{z-index:2}
+
+/* ---- Dense decision HUD (big solution A): gauge strip, goals checklist,
+   per-part damage, event banner, big score/combo, count footer. ---- */
+.flight-summary { width: 332px; }
+.hud-score-big { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; }
+.hud-score-label { font-size: 11px; font-weight: 900; letter-spacing: 0.16em; color: var(--gold); }
+.hud-score-big strong { font-size: 42px; line-height: 1; font-weight: 900; color: #fff8e9; }
+.hud-combo {
+  padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 900;
+  background: rgba(127, 224, 195, 0.18); color: var(--teal);
+  border: 1px solid rgba(127, 224, 195, 0.55);
+}
+.hud-combo.hot { background: var(--orange); color: #fff8e9; border-color: #ffdc64; }
+.hud-progress-row { flex-wrap: wrap; gap: 6px 14px; }
+
+.flight-goals, .flight-damage {
+  position: absolute; border: 1px solid rgba(231, 229, 205, 0.24);
+  background: rgba(7, 34, 40, 0.80); border-radius: 13px;
+  box-shadow: 0 6px 17px rgba(0, 0, 0, 0.16); backdrop-filter: blur(2px);
+}
+.flight-goals { left: 16px; top: 196px; width: 288px; padding: 10px 14px 8px; }
+.flight-goals header, .flight-damage header {
+  font-size: 11px; font-weight: 900; letter-spacing: 0.16em; color: var(--gold);
+  display: flex; justify-content: space-between; margin-bottom: 6px;
+}
+.flight-damage header b { color: var(--paper); letter-spacing: 0.02em; }
+#hudGoals { list-style: none; margin: 0; padding: 0; }
+#hudGoals li {
+  display: flex; align-items: baseline; gap: 8px; padding: 3.5px 0;
+  font-size: 13.5px; font-weight: 800; color: #e8e2cc;
+  border-bottom: 1px solid rgba(237, 224, 188, 0.12);
+}
+#hudGoals li:last-child { border-bottom: 0; }
+#hudGoals li i { font-style: normal; width: 16px; text-align: center; color: var(--muted); }
+#hudGoals li.done { color: #fff8e9; }
+#hudGoals li.done i { color: var(--teal); }
+#hudGoals li span { flex: 1; white-space: nowrap; }
+#hudGoals li small { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--gold); white-space: nowrap; }
+
+.flight-compass { width: 340px; }
+.hud-banner {
+  position: absolute; left: 50%; top: 92px; transform: translateX(-50%);
+  max-width: calc(100% - 40px); min-width: 0; text-align: center;
+  padding: 9px 24px; border-radius: 12px; white-space: nowrap;
+  font-size: 22px; font-weight: 900; letter-spacing: 0.03em; color: #fff8e9;
+  background: rgba(7, 34, 40, 0.88); border: 2px solid rgba(255, 211, 94, 0.75);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28); text-shadow: 0 2px 3px rgba(0,0,0,0.45);
+}
+.hud-banner.good { background: rgba(13, 92, 74, 0.92); border-color: var(--teal); }
+.hud-banner.warn { background: rgba(196, 92, 32, 0.94); border-color: #ffdc64; }
+.hud-banner.bad { background: rgba(160, 38, 30, 0.95); border-color: #ffb199; }
+.hud-toast { top: 158px; font-size: 14px; }
+
+.flight-damage { right: 16px; top: 254px; width: 248px; padding: 10px 14px 9px; }
+.part-row {
+  display: grid; grid-template-columns: 82px 1fr 42px; align-items: center; gap: 8px;
+  padding: 3px 0; font-size: 12px; font-weight: 800; color: #e8e2cc;
+}
+.part-row strong { text-align: right; font-size: 13px; }
+.part-bar { height: 8px; border-radius: 4px; background: rgba(245, 240, 214, 0.16); overflow: hidden; }
+.part-bar b { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--teal), var(--gold)); }
+.part-row.warn .part-bar b { background: linear-gradient(90deg, #e8a13c, #ffd35e); }
+.part-row.bad { color: #ffb199; }
+.part-row.bad .part-bar b { background: linear-gradient(90deg, #d63c2a, #f07b4a); }
+.damage-note { display: block; margin-top: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); }
+.damage-note.bad { color: #ffb199; }
+
+.gauge-strip {
+  position: absolute; left: 16px; right: 16px; bottom: 12px;
+  border: 1px solid rgba(231, 229, 205, 0.30); border-radius: 16px;
+  background: linear-gradient(180deg, rgba(10, 40, 46, 0.90), rgba(5, 26, 32, 0.94));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.30); padding: 8px 18px 7px;
+}
+.gauge-row { display: flex; justify-content: space-around; align-items: flex-start; }
+.gauge { display: flex; flex-direction: column; align-items: center; width: 128px; }
+.gauge-dial {
+  position: relative; width: 78px; height: 78px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #fdf6da 0 58%, #e9dcb4 78%, #c9b47e 100%);
+  border: 3px solid #2c2c1e; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.5), 0 3px 8px rgba(0,0,0,0.35);
+}
+.gauge-tick {
+  position: absolute; left: calc(50% - 1px); top: 3px; width: 2px; height: 7px;
+  background: rgba(44, 44, 30, 0.55); transform-origin: 50% 36px;
+}
+.gauge-tick.major { height: 11px; width: 3px; left: calc(50% - 1.5px); background: #2c2c1e; }
+.gauge-card { position: absolute; font-size: 11px; font-weight: 900; color: #6d5a40; }
+.gauge-card.n { left: 50%; top: 9px; transform: translateX(-50%); color: #b03a2a; }
+.gauge-card.s { left: 50%; bottom: 7px; transform: translateX(-50%); }
+.gauge-card.e { right: 10px; top: 50%; transform: translateY(-50%); }
+.gauge-card.w { left: 10px; top: 50%; transform: translateY(-50%); }
+.gauge-needle {
+  position: absolute; left: calc(50% - 2px); top: 9px; width: 4px; height: 30px;
+  background: linear-gradient(180deg, #d63c2a, #8a2418); border-radius: 2px;
+  transform-origin: 50% 30px; transition: transform 0.12s linear;
+}
+.gauge-hub {
+  position: absolute; left: 50%; top: 50%; width: 12px; height: 12px;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: #2c2c1e; border: 2px solid #ffd35e;
+}
+.gauge-read { margin-top: 2px; line-height: 1; color: #fff8e9; }
+.gauge-read strong { font-size: 23px; font-weight: 900; }
+.gauge-read small { margin-left: 4px; font-size: 10px; font-weight: 800; color: var(--muted); }
+.gauge-label { font-size: 10.5px; font-weight: 900; letter-spacing: 0.18em; color: var(--gold); }
+.gauge.bad .gauge-dial { border-color: #d63c2a; box-shadow: 0 0 0 3px rgba(214,60,42,0.45); }
+.gauge.good .gauge-read strong { color: var(--teal); }
+.gauge-footer {
+  display: flex; justify-content: center; gap: 26px; align-items: baseline;
+  margin-top: 5px; padding-top: 6px; border-top: 1px solid rgba(237, 224, 188, 0.22);
+  font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap;
+}
+.gauge-footer strong { color: var(--gold); font-size: 15px; letter-spacing: 0.10em; }
+.touch-controls { bottom: 176px; }
+
+/* Debrief joins the dense system: banner, parts, big score, footer. */
+.debrief-screen { padding: 18px 44px 20px; }
+.debrief-banner {
+  position: static; transform: none; align-self: center;
+  max-width: 100%; min-width: 0; margin-bottom: 12px; font-size: 24px;
+}
+.debrief-head h2 { font-size: clamp(28px, 3.6vw, 44px); }
+.debrief-route { margin-top: 12px; }
+.debrief-layout { align-items: start; padding-top: 16px; }
+.debrief-score-big { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.debrief-score-big span { font-size: 11px; font-weight: 900; letter-spacing: 0.16em; color: var(--gold); }
+.debrief-score-big strong { font-size: 46px; line-height: 1; font-weight: 900; color: #fff8e9; }
+.debrief-score-big small { font-size: 12px; font-weight: 900; color: var(--teal); }
+.debrief-parts { margin-bottom: 10px; }
+.debrief-parts .eyebrow { display: block; margin-bottom: 5px; }
+.debrief-footer {
+  display: flex; justify-content: center; gap: 28px; margin-top: 12px;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap;
+}
+.debrief-footer strong { color: var(--gold); font-size: 15px; }
+
+@media (max-width: 900px) {
+  .flight-goals, .flight-damage, .flight-minimap, .next-route-card { display: none; }
+  .flight-summary { width: 248px; }
+  .hud-score-big strong { font-size: 32px; }
+  .hud-banner { top: 178px; min-width: 0; max-width: calc(100% - 24px); font-size: 16px; padding: 8px 14px; }
+  .gauge { width: 15vw; }
+  .gauge-dial { width: 52px; height: 52px; }
+  .gauge-tick { transform-origin: 50% 23px; }
+  .gauge-needle { height: 20px; transform-origin: 50% 20px; top: 6px; }
+  .gauge-read strong { font-size: 16px; }
+  .gauge-label { font-size: 8px; }
+  .gauge-footer { gap: 10px; font-size: 9px; }
+  .gauge-footer strong { font-size: 11px; }
+  .debrief-banner { font-size: 16px; white-space: normal; }
+  .debrief-footer { flex-wrap: wrap; white-space: normal; text-align: center; }
+}
+
+/* Debrief compact pass: banner + ledger + parts + decision + footer
+   must all fit the 800px jury frame without clipping. */
+.debrief-screen { padding: 14px 40px 14px; }
+.debrief-banner { font-size: 22px; padding: 8px 22px; margin-bottom: 10px; }
+.debrief-head { padding-bottom: 8px; }
+.debrief-route { margin-top: 10px; padding: 9px 16px; }
+.debrief-layout { align-items: center; padding-top: 12px; }
+.debrief-result { padding: 16px 20px; background: rgba(7, 34, 40, 0.86); }
+.debrief-medal { height: 142px; }
+.debrief-ledger { gap: 5px 22px; }
+.debrief-ledger > div { padding: 5px 0; }
+.debrief-actions { padding: 14px 16px; background: rgba(7, 34, 40, 0.88); }
+.debrief-score-big strong { font-size: 38px; }
+.debrief-parts .part-row { padding: 2px 0; }
+.debrief-summary p { margin-top: 5px; }
+.service-choice { margin: 10px 0 4px; padding: 10px 12px; }
+.service-choice p { margin: 4px 0 6px; font-size: 17px; }
+.patch-btn, .press-btn, .debrief-btn { padding: 10px 14px; margin-top: 7px; }
+.debrief-disclaimer { margin-top: 9px; }
+.debrief-footer { margin-top: 10px; }

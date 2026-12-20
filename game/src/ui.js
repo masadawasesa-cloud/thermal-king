@@ -3,7 +3,7 @@
 // with the 8-craft hangar, flight instruments, and a debrief that sits
 // over the scene with the route summary — never a half-black void.
 import { ISLANDS, LEGS, CRAFT, PROFILES } from './data.js';
-import { nextRing, routePassed, bonusPassed, debriefOf, clamp } from './flight-model.js';
+import { nextRing, routePassed, bonusPassed, debriefOf, clamp, thermalLiftAt } from './flight-model.js';
 
 const $ = id => document.getElementById(id);
 export const fmtTime = s => {
@@ -46,12 +46,142 @@ function craftGlyph(craft) {
     <circle cx="0" cy="-4" r="4.4" fill="#8a5a34"/></svg>`;
 }
 
+
+// ---- Dense decision HUD (big solution A1-A5): every readout below is
+// derived from live flight state, never staged text. Gauges are analog
+// dials with needles; goals tick from rings/thermal/rival/condition;
+// damage is per part; the banner names the current flight event.
+export const PART_LABELS = [
+  ['lWing', 'L WING'], ['rWing', 'R WING'],
+  ['tail', 'TAIL'], ['pedal', 'PEDAL DRIVE'],
+];
+export function worstPart(parts) {
+  return PART_LABELS.map(([key, label]) => ({ key, label, value: parts[key] }))
+    .sort((a, b) => a.value - b.value)[0];
+}
+export function partsHtml(parts) {
+  return PART_LABELS.map(([key, label]) => {
+    const v = Math.round(clamp(parts[key], 0, 100));
+    const cls = v < 55 ? 'bad' : v < 75 ? 'warn' : 'ok';
+    return `<div class="part-row ${cls}"><span>${label}</span>`
+      + `<i class="part-bar"><b style="width:${v}%"></b></i><strong>${v}%</strong></div>`;
+  }).join('');
+}
+
+// Analog dials: airspeed, altitude, vario, heading, wing, pedal.
+const GAUGES = [
+  { key: 'speed', label: 'AIRSPEED', unit: 'KM/H' },
+  { key: 'alt', label: 'ALTITUDE', unit: 'M' },
+  { key: 'vario', label: 'VARIO', unit: 'M/S' },
+  { key: 'heading', label: 'HEADING', unit: '' },
+  { key: 'wing', label: 'WING', unit: '%' },
+  { key: 'pedal', label: 'PEDAL', unit: '%' },
+];
+function gaugeTicks(key) {
+  let out = '';
+  const n = key === 'heading' ? 12 : 10;
+  for (let i = 0; i <= n; i += 1) {
+    const a = key === 'heading' ? i * 30 : -120 + i * (240 / n);
+    const major = i % (key === 'heading' ? 3 : 5) === 0;
+    out += `<i class="gauge-tick${major ? ' major' : ''}" style="transform:rotate(${a}deg)"></i>`;
+  }
+  if (key === 'heading') {
+    out += '<b class="gauge-card n">N</b><b class="gauge-card e">E</b>'
+      + '<b class="gauge-card s">S</b><b class="gauge-card w">W</b>';
+  }
+  if (key === 'vario') out += '<b class="gauge-card n">0</b><b class="gauge-card e">+</b><b class="gauge-card w">−</b>';
+  return out;
+}
+export function buildGauges(row) {
+  row.innerHTML = GAUGES.map(g => `
+    <div class="gauge" data-gauge="${g.key}">
+      <div class="gauge-dial">${gaugeTicks(g.key)}
+        <i class="gauge-needle" id="gauge-${g.key}-needle"></i>
+        <i class="gauge-hub"></i>
+      </div>
+      <div class="gauge-read"><strong id="gauge-${g.key}-value">—</strong><small>${g.unit}</small></div>
+      <span class="gauge-label">${g.label}</span>
+    </div>`).join('');
+}
+const needleDeg = (frac) => -120 + clamp(frac, 0, 1) * 240;
+
+export function rivalStanding(state, rival) {
+  if (!rival || rival.terminal) return null;
+  const dist = Math.round(Math.hypot(state.x - rival.x, state.z - rival.z));
+  const mine = routePassed(state), theirs = routePassed(rival);
+  let ahead;
+  if (theirs !== mine) ahead = theirs > mine;
+  else {
+    const gate = nextRing(state) || state.leg.landing;
+    ahead = Math.hypot(rival.x - gate.x, rival.z - gate.z)
+      < Math.hypot(state.x - gate.x, state.z - gate.z);
+  }
+  return { dist, ahead, route: theirs };
+}
+
+// The event banner: one physical sentence naming what is happening now,
+// in priority order — damage, stall, landing, lift, dive, rival, gate.
+export function bannerFor(state, rival, parts) {
+  const worst = worstPart(parts);
+  const lift = thermalLiftAt(state.leg, state.x, state.z, state.time);
+  const landDist = Math.hypot(state.x - state.leg.landing.x, state.z - state.leg.landing.z);
+  const next = nextRing(state);
+  const nextDist = next ? Math.hypot(state.x - next.x, state.z - next.z) : Infinity;
+  const stand = rivalStanding(state, rival);
+  if (worst.value < 55 || state.condition < 62) {
+    return { cls: 'bad', text: `⚠ ${worst.label} TORN ${Math.round(worst.value)}% — PATCH OR PRESS ON` };
+  }
+  if (state.buffet > 0.15) return { cls: 'bad', text: 'STALL — NOSE DOWN, WINGS LEVEL' };
+  if (!next && landDist < 900) {
+    return { cls: 'warn', text: `FINAL APPROACH — ${state.leg.landing.name} ${Math.round(landDist)} M · LAND INTACT` };
+  }
+  if (lift.inCore && state.vario > 0.9) {
+    return { cls: 'good', text: `CENTERED! +${state.vario.toFixed(1)} M/S — STAY IN THE LIFT` };
+  }
+  if (state.pitch < -0.22 && state.speed > 58) {
+    return { cls: 'warn', text: `DIVE FOR SPEED — ${Math.round(state.speed)} KM/H · HEIGHT IS MONEY` };
+  }
+  if (stand && stand.dist < 320) {
+    return { cls: 'info', text: stand.ahead
+      ? `RIVAL AHEAD — ${stand.dist} M · CHASE THE LIFT`
+      : `RIVAL BEHIND — ${stand.dist} M · HOLD THE LINE` };
+  }
+  if (next && nextDist < 260) {
+    return { cls: 'info', text: `${next.category.toUpperCase()} GATE AHEAD — ${next.name.toUpperCase()} ${Math.round(nextDist)} M` };
+  }
+  if (state.vario > 0.4) return { cls: 'good', text: `CLIMBING +${state.vario.toFixed(1)} M/S — CENTER THE LIFT` };
+  return { cls: 'info', text: 'DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT' };
+}
+
+export function goalsHtml(state, rival, parts) {
+  const route = routePassed(state), bonus = bonusPassed(state);
+  const stand = rivalStanding(state, rival);
+  const worst = worstPart(parts);
+  const rows = [
+    [route >= 8, `ROUTE GATES ${route}/8`, route >= 8 ? 'CLEAR' : 'FLY THE LINE'],
+    [bonus >= 6, `BONUS RINGS ${bonus}/24`, bonus >= 6 ? 'BANKED' : 'OFF THE LINE'],
+    [state.thermalCoreSeconds >= 5,
+      `CENTER THERMAL ${state.thermalCoreSeconds.toFixed(0)}S CORE`,
+      state.vario > 0.4 ? `+${state.vario.toFixed(1)} M/S` : 'FIND LIFT'],
+    [!!stand && !stand.ahead,
+      stand ? `RIVAL ${stand.ahead ? 'AHEAD' : 'BEHIND'} ${stand.dist} M` : 'RIVAL —',
+      stand ? `RIVAL ROUTE ${stand.route}/8` : ''],
+    [state.condition >= 70 && worst.value >= 55,
+      `LAND INTACT ${Math.round(state.condition)}%`,
+      worst.value < 55 ? `${worst.label} ${Math.round(worst.value)}%` : 'WINGS SOUND'],
+  ];
+  return rows.map(([done, main, sub]) =>
+    `<li class="${done ? 'done' : ''}"><i>${done ? '✓' : '○'}</i>`
+    + `<span>${main}</span><small>${sub}</small></li>`).join('');
+}
+
 export class GameUI {
   constructor() {
     this.root = $('screenRoot');
     this.hud = $('flightHUD');
     this.modal = $('modalRoot');
     this.toastTimer = 0;
+    buildGauges($('gaugeRow'));
   }
 
   bind(handlers) {
@@ -185,6 +315,18 @@ export class GameUI {
     this.showHud(false);
     const state = ctx.state, leg = state.leg, term = state.terminal;
     const d = debriefOf(state);
+    const parts = ctx.parts || {
+      lWing: d.conditionEnd, rWing: d.conditionEnd,
+      tail: d.conditionEnd, pedal: d.conditionEnd,
+    };
+    const worst = worstPart(parts);
+    const banner = !term.safe
+      ? { cls: 'bad', text: `${term.grade} — ${term.reason}` }
+      : worst.value < 55
+        ? { cls: 'bad', text: `⚠ ${worst.label} TORN ${Math.round(worst.value)}% — PATCH OR PRESS ON` }
+        : ctx.campaign && !LEGS[leg.id]
+          ? { cls: 'good', text: `LANDED INTACT ${d.conditionEnd}% — CAMPAIGN COMPLETE · 3 LEGS FLOWN` }
+          : { cls: 'good', text: `LANDED INTACT ${d.conditionEnd}% — ${d.route}/8 GATES · ${d.bonus} BONUS RINGS` };
     const next = LEGS[leg.id]; // next leg object or undefined
     const service = ctx.campaign && term.safe && next ? `
       <div class="service-choice">
@@ -198,6 +340,7 @@ export class GameUI {
       <p>Three legs flown. The archipelago is yours, Thermal King.</p></div>` : '';
     this.show(`
     <section class="debrief-screen">
+      <div class="hud-banner debrief-banner ${banner.cls}">${banner.text}</div>
       <header class="debrief-head">
         <span class="eyebrow">DEBRIEF / LEG ${leg.number} · ${state.craft.name}</span>
         <div><h2>${term.title}</h2><p>${term.reason}</p></div>
@@ -224,6 +367,11 @@ export class GameUI {
           </div>
         </section>
         <aside class="debrief-actions">
+          <div class="debrief-score-big"><span>SCORE</span><strong>${d.score.toLocaleString()}</strong><small>×${ctx.comboBest || 1} BEST COMBO</small></div>
+          <div class="debrief-parts">
+            <span class="eyebrow">AIRFRAME BY PART / ${d.conditionStart} → ${d.conditionEnd}%</span>
+            ${partsHtml(parts)}
+          </div>
           <div class="debrief-summary">
             <span class="eyebrow">AIRFRAME / ${d.conditionStart} → ${d.conditionEnd}%</span>
             <div class="condition-track large"><i style="width:${d.conditionEnd}%"></i></div>
@@ -235,6 +383,8 @@ export class GameUI {
           <small class="debrief-disclaimer">GAME OUTCOME ONLY · NOT A REAL-FLIGHT EVALUATION</small>
         </aside>
       </div>
+      <footer class="debrief-footer"><strong>12 ISLANDS · 3 LEGS · 8 ORNITHOPTERS · 96 RINGS</strong>
+        <span>DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT</span></footer>
     </section>`);
   }
 
@@ -291,8 +441,12 @@ export class GameUI {
     </div></div>`);
   }
 
-  updateHud(state) {
+  updateHud(state, rival = null, parts = null, combo = 1) {
     const leg = state.leg;
+    parts = parts || {
+      lWing: state.condition, rWing: state.condition,
+      tail: state.condition, pedal: state.condition,
+    };
     $('hudLegLabel').textContent = `LEG ${leg.id} · ${leg.name}`;
     $('hudMissionRoute').textContent = `${leg.from} → ${leg.to} · ${leg.weather}`;
     $('hudRouteCount').textContent = `ROUTE ${routePassed(state)}/8`;
@@ -300,11 +454,15 @@ export class GameUI {
     const passed = state.rings.filter(r => r.passed).length;
     $('hudRingCount').textContent = `RINGS ${passed}/32`;
     $('hudTime').textContent = fmtTime(state.time);
-    $('hudScore').textContent = Math.round(state.score);
+    $('hudScore').textContent = Math.round(state.score).toLocaleString();
+    const comboEl = $('hudCombo');
+    comboEl.textContent = `×${combo} COMBO`;
+    comboEl.classList.toggle('hot', combo >= 3);
     $('hudHeading').textContent =
       `${String(Math.round(state.heading) % 360).padStart(3, '0')}° ${compassName(state.heading)}`;
     $('compassTape').style.transform =
       `translateX(${Math.max(-46, Math.min(46, -((state.heading + 180) % 360 - 180) * 0.55))}px)`;
+    $('hudWind').textContent = `WIND ${leg.wind.kt} KT FROM ${leg.wind.dir}°`;
     const next = nextRing(state);
     if (next) {
       $('hudRingType').textContent = next.category.toUpperCase();
@@ -317,27 +475,43 @@ export class GameUI {
       const dist = Math.round(Math.hypot(state.x - leg.landing.x, state.z - leg.landing.z));
       $('hudDistance').textContent = `${dist} M · BEACON RUNWAY`;
     }
-    $('hudSpeed').textContent = Math.round(state.speed);
-    $('hudStall').textContent = state.profile.stall;
-    $('hudVne').textContent = state.profile.vne;
-    $('speedMeter').style.width =
-      `${clamp((state.speed - 14) / (state.profile.vne - 14) * 100, 0, 100)}%`;
-    $('hudAltitude').textContent = Math.round(state.alt);
-    $('hudVario').textContent =
-      `${state.vario < 0 ? '−' : '+'}${Math.abs(state.vario).toFixed(1)}`;
-    $('varioMeter').style.left = `${clamp(50 + state.vario * 11, 2, 96)}%`;
-    $('varioCue').textContent = state.vario > 0.4
-      ? 'climbing — stay centred'
-      : state.vario < -1.9 ? 'sinking fast — find rising air' : 'sinking · find rising air';
+    // Goals checklist + per-part damage + event banner (real state).
+    $('hudGoals').innerHTML = goalsHtml(state, rival, parts);
+    $('hudParts').innerHTML = partsHtml(parts);
+    const worst = worstPart(parts);
     $('hudConditionText').textContent =
       `${state.condition > 72 ? 'INTACT' : state.condition > 42 ? 'STRAINED' : 'CRITICAL'} ${Math.round(state.condition)}%`;
-    $('conditionMeter').style.width = `${state.condition}%`;
-    $('hudWind').textContent = `WIND ${leg.wind.kt} KT FROM ${leg.wind.dir}°`;
-    $('hudGroundTrack').textContent =
-      `${String(Math.round(state.groundTrack || state.heading) % 360).padStart(3, '0')}°`;
+    $('hudDamageNote').textContent = worst.value < 55
+      ? `⚠ ${worst.label} ${Math.round(worst.value)}% — PATCH OR PRESS ON AT LANDING`
+      : 'PATCH OR PRESS ON BETWEEN LEGS';
+    $('hudDamageNote').classList.toggle('bad', worst.value < 55);
+    const banner = bannerFor(state, rival, parts);
+    const bannerEl = $('hudBanner');
+    if (bannerEl.textContent !== banner.text) bannerEl.textContent = banner.text;
+    bannerEl.className = `hud-banner ${banner.cls}`;
+    // Analog gauge strip.
+    const pedalReserve = Math.round((1 - state.pedalHeat) * 100);
+    const wingWorst = Math.min(parts.lWing, parts.rWing);
+    const setGauge = (key, deg, value) => {
+      $(`gauge-${key}-needle`).style.transform = `rotate(${deg}deg)`;
+      $(`gauge-${key}-value`).textContent = value;
+    };
+    setGauge('speed', needleDeg(state.speed / 100), Math.round(state.speed));
+    setGauge('alt', needleDeg(state.alt / 500), Math.round(state.alt));
+    setGauge('vario', clamp(state.vario, -5, 5) / 5 * 120,
+      `${state.vario < 0 ? '−' : '+'}${Math.abs(state.vario).toFixed(1)}`);
+    setGauge('heading', state.heading % 360,
+      `${String(Math.round(state.heading) % 360).padStart(3, '0')}°`);
+    setGauge('wing', needleDeg(wingWorst / 100), Math.round(wingWorst));
+    setGauge('pedal', needleDeg(pedalReserve / 100), pedalReserve);
+    document.querySelector('[data-gauge="speed"]').classList.toggle('bad', state.speed > state.profile.vne);
+    document.querySelector('[data-gauge="vario"]').classList.toggle('good', state.vario > 0.4);
+    document.querySelector('[data-gauge="wing"]').classList.toggle('bad', wingWorst < 55);
+    document.querySelector('[data-gauge="pedal"]').classList.toggle('bad', !state.pedalReady);
     $('hudPedal').textContent = state.pedalReady
       ? (state.wing === 'pedal' ? 'PEDALLING' : 'PEDAL READY')
       : 'LEGS SPENT — RECOVERING';
-    $('hudWingLabel').textContent = `WING: ${state.wing.toUpperCase()}`;
+    $('hudWingLabel').textContent =
+      `WING: ${state.wing.toUpperCase()} · STALL ${state.profile.stall} · VNE ${state.profile.vne}`;
   }
 }

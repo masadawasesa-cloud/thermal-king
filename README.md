@@ -1,4 +1,4 @@
-# THERMAL KING — Dive for speed, center the lift, land intact
+# THERMAL KING: 12 islands, 3 legs, 8 ornithopters, 96 rings — dive for speed, center the lift, land intact
 
 [![Competition](https://make.fun/badge/best-flight-game-20261219-1200.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 [![Rank](https://make.fun/badge/best-flight-game-20261219-1200/masadawasesa-cloud/thermal-king/rank.svg)](https://make.fun/bounty/best-flight-game-20261219-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
@@ -36,9 +36,12 @@ landing.
   PATCH / PRESS ON between legs; landing graded CLEAN / SAFE / FIRM with
   the reason spelled out.
 - Chase camera over faceted painterly islands, teal sea and turquoise
-  shallows, an S-shaped sea channel to the one target ring, lit
-  instruments on the aircraft, and speed / altitude / heading / vario /
-  airframe / wind / minimap on the HUD. WebAudio-synthesized vario
+  shallows, an S-shaped sea channel to the one target ring, and a dense
+  decision HUD: analog gauge strip (airspeed / altitude / vario /
+  heading / wing / pedal), leg-goals checklist, per-part airframe damage
+  (L wing / R wing / tail / pedal drive), a live event banner
+  (CENTERED! / DIVE FOR SPEED / WING TORN — PATCH OR PRESS ON), big
+  score + clean-ring combo, minimap, and the 12/3/8/96 count footer. WebAudio-synthesized vario
   beeps, wind, pedal creak, stall buffet and ring chimes; touch drag
   bank+pitch with PEDAL and SPOILER buttons on phones.
 
@@ -62,15 +65,18 @@ node serve.ts        # then open http://localhost:8080
 
 - `game/src/data.js` — 12 islands, 3 legs, 8 craft / 3 profiles, the
   96-ring manifest and its validator.
-- `game/src/physics.js` — energy flight model, thermals, stall, damage,
-  landing grades.
-- `game/src/render.js` — 2.5D painterly archipelago, rings, thermal
-  ribbons and birds, the ornithopter.
-- `game/src/hud.js` — flight HUD, minimap, campaign map and hangar.
+- `game/src/flight-model.js` — energy flight model, thermals, stall,
+  damage, landing grades, rival.
+- `game/src/render.js` + `renderer.js` — 2.5D painterly archipelago,
+  rings, thermal ribbons and birds, the ornithopter, minimap.
+- `game/src/ui.js` — dense decision HUD (gauges, goals, per-part
+  damage, event banner), title, campaign atlas + hangar, debrief.
 - `game/src/audio.js` — WebAudio vario, wind, creak, buffet, chimes.
-- `game/src/main.js` — loop, screens, input, onboarding, decisions, save.
-- `screenshots/` — real renders of the game (cover, thermal, map/hangar,
-  debrief with PATCH / PRESS ON).
+- `game/src/input.js` — keyboard / drag / touch flight controls.
+- `game/src/main.js` — loop, screens, per-part damage tracking, combo,
+  decisions, save, screenshot staging (`?shot=cover|dive|patch|landing`).
+- `screenshots/` — real renders of the game (banked thermal cover,
+  dive-for-speed, PATCH / PRESS ON damage decision, landing debrief).
 - `main.ts` + `vendor/makefun-game.ts` — make.fun hand-in and dossier.
 
 Original names, art and sounds made for this game. MIT licensed; see

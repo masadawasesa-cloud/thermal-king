@@ -933,14 +933,14 @@ const VIEW_SQUASH = 0.62;
 // wing, narrow tapered fuselage, pilot at pedals under a parasol wing,
 // kingpost + bracing wires, tail surfaces on a slim tail post.
 export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
-  const scale = opts.scale || Math.min(w, h) / 540;
-  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.69;
+  const scale = opts.scale || Math.min(w, h) / 505;
+  const cx = opts.x ?? w / 2, cy = opts.y ?? h * 0.615;
   const bank = opts.bank ?? f.bank;
   const pitch = f.pitch || 0;
   const buffet = f.buffet * Math.sin(t * 47) * 3;
   ctx.save();
   ctx.translate(cx + buffet, cy + Math.sin(t * 1.7) * 3 * scale - pitch * 12 * scale);
-  ctx.rotate(bank * 0.42);
+  ctx.rotate(bank * 0.55);
   ctx.scale(scale, scale * VIEW_SQUASH * (1 - Math.abs(pitch) * 0.07));
   const flap = f.wing === 'pedal' ? Math.sin(f.flapPhase * Math.PI * 2) : 0;
   const fold = f.wing === 'fold' ? 1 : 0;
@@ -951,7 +951,7 @@ export function drawAircraft(ctx, w, h, f, craft, t, opts = {}) {
   // tail first (nearest camera, low in frame), then wings, then fuselage
   drawTail(ctx, craft, f);
   for (const side of [-1, 1]) drawWing(ctx, side, span, hingeY, tipY, flap, fold, craft, f, t);
-  ctx.save(); ctx.scale(0.68, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
+  ctx.save(); ctx.scale(0.82, 1); drawFuselage(ctx, craft, f, t); ctx.restore();
   drawRigging(ctx, span, hingeY, tipY, craft);
   ctx.restore();
   if (f.wing === 'fold' || f.speed > 66) drawSpeedLines(ctx, w, h, f, t);

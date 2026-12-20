@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#135d63">
-  <meta name="description" content="Trade altitude for speed. Center the lift. Land intact.">
-  <title>THERMAL KING — Ride the Rising Air</title>
+  <meta name="description" content="THERMAL KING: 12 islands, 3 legs, 8 ornithopters, 96 rings — dive for speed, center the lift, land intact.">
+  <title>THERMAL KING: 12 islands, 3 legs, 8 ornithopters, 96 rings — dive for speed, center the lift, land intact</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -15,26 +15,40 @@
     <div id="screenRoot" class="screen-root"></div>
 
     <section id="flightHUD" class="flight-hud" hidden aria-label="Flight instruments">
+      <!-- Top-left: leg + big score/combo -->
       <section class="flight-summary" aria-label="Mission progress">
         <button class="hud-pause" data-action="pause" aria-label="Pause flight">Ⅱ</button>
         <strong id="hudLegLabel" class="hud-leg-label">LEG 1 · EMBERFALL NARROWS</strong>
         <div id="hudMissionRoute" class="hud-mission-route">Emberfall → Gullspire · golden afternoon</div>
+        <div class="hud-score-big">
+          <span class="hud-score-label">SCORE</span>
+          <strong id="hudScore">0</strong>
+          <span id="hudCombo" class="hud-combo">×1 COMBO</span>
+        </div>
         <div class="hud-progress-row">
           <span id="hudRouteCount">ROUTE 0/8</span>
           <span id="hudBonusCount">BONUS 0/24</span>
           <span id="hudRingCount">RINGS 0/32</span>
-        </div>
-        <div class="hud-score-row">
           <span>TIME <b id="hudTime">00:00</b></span>
-          <span>SCORE <b id="hudScore">0</b></span>
         </div>
       </section>
 
+      <!-- Left: goals checklist, ticked from real state -->
+      <section class="flight-goals" aria-label="Leg goals">
+        <header>LEG GOALS</header>
+        <ul id="hudGoals"></ul>
+      </section>
+
+      <!-- Centre top: compass tape + state event banner -->
       <section class="flight-compass" aria-label="Heading compass">
         <div class="compass-window"><div id="compassTape" class="compass-tape" aria-hidden="true"></div></div>
-        <div class="compass-readout">HDG <strong id="hudHeading">000° N</strong></div>
+        <div class="compass-readout">HDG <strong id="hudHeading">000° N</strong>
+          · <span id="hudWind">WIND 2 KT FROM 250°</span></div>
       </section>
+      <div id="hudBanner" class="hud-banner" aria-live="polite">DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT</div>
+      <div id="hudToast" class="hud-toast" aria-live="polite"></div>
 
+      <!-- Right column: minimap, next gate, per-part damage -->
       <section class="flight-minimap" aria-label="Active leg minimap">
         <header><span>MINIMAP · ACTIVE LEG</span><b id="mapWindLabel">LEG 1 / 3</b></header>
         <canvas id="miniMap" width="448" height="184" aria-label="Archipelago chart with the current route and aircraft position"></canvas>
@@ -46,35 +60,22 @@
         <small id="hudDistance">241 M · REQUIRED</small>
       </section>
 
-      <section class="flight-speed-panel" aria-label="Airspeed and altitude">
-        <div class="instrument-block">
-          <span class="hud-label">AIRSPEED</span>
-          <div class="speed-number"><strong id="hudSpeed">42</strong><small>km/h</small></div>
-          <div class="speed-meter"><i id="speedMeter"></i></div>
-          <small class="speed-limits">STALL <b id="hudStall">29</b> · VNE <b id="hudVne">86</b></small>
-        </div>
-        <div class="instrument-altitude">
-          <span class="hud-label">ALTITUDE</span>
-          <div class="altitude-number"><strong id="hudAltitude">300</strong><small>m</small></div>
-        </div>
+      <section class="flight-damage" aria-label="Airframe damage by part">
+        <header><span>AIRFRAME BY PART</span><b id="hudConditionText">INTACT 100%</b></header>
+        <div id="hudParts"></div>
+        <small id="hudDamageNote" class="damage-note">PATCH OR PRESS ON BETWEEN LEGS</small>
       </section>
 
-      <section class="flight-vario-panel" aria-label="Vario and airframe condition">
-        <span class="hud-label">VARIO (netto)</span>
-        <div class="vario-number"><strong id="hudVario">−0.7</strong><small>m/s</small></div>
-        <div class="vario-meter"><i id="varioMeter"></i></div>
-        <small id="varioCue" class="vario-cue">sinking · find rising air</small>
-        <div class="airframe-heading"><span>AIRFRAME</span><b id="hudConditionText">INTACT 100%</b></div>
-        <div class="condition-meter"><i id="conditionMeter"></i></div>
-        <small class="wind-line"><span id="hudWind">WIND 2 KT FROM 250°</span> · TRACK <b id="hudGroundTrack">000°</b></small>
-        <small id="hudPedal" class="pedal-state">PEDAL READY</small>
+      <!-- Bottom: analog gauge strip + content-count footer.
+           Gauges are built by ui.js from real flight state. -->
+      <section class="gauge-strip" aria-label="Analog flight instruments">
+        <div id="gaugeRow" class="gauge-row"></div>
+        <div class="gauge-footer">
+          <strong>12 ISLANDS · 3 LEGS · 8 ORNITHOPTERS · 96 RINGS</strong>
+          <span id="hudWingLabel">WING: SPREAD</span>
+          <span id="hudPedal">PEDAL READY</span>
+        </div>
       </section>
-
-      <div class="flight-objective-pill">
-        <strong>DIVE FOR SPEED · CENTER THE LIFT · LAND INTACT</strong>
-        <span id="hudWingLabel">WING: SPREAD</span>
-      </div>
-      <div id="hudToast" class="hud-toast" aria-live="polite"></div>
 
       <div class="touch-controls" aria-label="Touch flight controls">
         <div class="touch-group">
