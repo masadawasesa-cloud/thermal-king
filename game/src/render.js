@@ -814,14 +814,14 @@ function drawThermals(ctx, cam, leg, state, t) {
     }
     ctx.restore();
     // ribbon spiral
-    ctx.save(); ctx.globalAlpha = 0.75 * faint;
+    ctx.save(); ctx.globalAlpha = 0.95 * faint;
     for (let k = 0; k < 26; k += 1) {
       const fr = k / 26, ang = fr * 9 + t * 1.6;
       const alt = 30 + fr * 500;
       const p = project(cam, cx + Math.cos(ang) * th.r * 0.52, alt, cz + Math.sin(ang) * th.r * 0.52);
       if (!p || p.depth < 200) continue;
       ctx.fillStyle = k % 3 ? '#ffd98a' : '#fff3d6';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.min(13, Math.max(1.5, 15 * p.s)), Math.min(5, Math.max(1, 5 * p.s)), ang, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.min(20, Math.max(2.5, 24 * p.s)), Math.min(8, Math.max(1.5, 8 * p.s)), ang, 0, 7); ctx.fill();
     }
     ctx.restore();
     // Circling birds — filled flock silhouettes (body, head, tail fan, two
@@ -832,7 +832,7 @@ function drawThermals(ctx, cam, leg, state, t) {
       const alt = 318 + (b % 4) * 26 + Math.sin(t * 0.9 + b * 1.7) * 6;
       const p = project(cam, cx + Math.cos(ang) * rad, alt, cz + Math.sin(ang) * rad);
       if (!p || p.depth < 420) continue;
-      const s = Math.min(17, Math.max(6, 19 * p.s));       // half wingspan px
+      const s = Math.min(24, Math.max(8, 27 * p.s));       // half wingspan px
       const dir = Math.cos(ang) >= 0 ? -1 : 1;            // tangent: travel direction
       const flap = Math.sin(t * 5.2 + b * 1.93);          // -1 wings up, 1 down
       const tipY = -s * 0.52 * flap - s * 0.06;
